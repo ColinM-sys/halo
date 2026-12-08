@@ -1,0 +1,80 @@
+# Gemma 4 26B-A4B LoRA SFT on the mixed set, 8 GPUs at EP8.
+# Based on Halo's shipped recipe examples/sft/gemma4/gemma4-26b-a4b-ultrachat-ep.yaml (main, 2026-12-02) plus the
+# LoRA flags from the Gemma 4 cookbook (use_peft, learning_rate 1e-4, q/k/v/o targets).
+# Changed from the recipe: dataset, max_length, accumulation, epochs, warm-up, eval and save cadence, report_to,
+# output_dir, LoRA on.
+# Smoke-tested on Modal 8 x H100 on 2026-12-03 (5 steps, loss 2.68 -> 2.25, about 2 s per step once warm):
+#   halo launch sft configs/gemma4-26b-lora-ep8.yaml -n 8 --max_steps=5 --save_strategy=no --report_to=none
+#
+# Size (real Gemma tokens, data/token_stats.json, 2026-12-03 16:45):
+#   train_mix.jsonl                   8,622 rows   4.3M tokens
+#   train_mix_plus_written.jsonl     13,884 rows   9.8M tokens   <- first-pass file
+#   train_mix_with_benchmarks.jsonl  38,251 rows  19.9M tokens   (benchmark test splits inside: scores on them are contaminated)
+# One step is 8 GPUs x 8,192 tokens = about 65k tokens, so the first-pass file is about 150 steps per epoch.
+# Every file passes tools/check_format.py. Held-out rows for our own scoring: data/arena_val.jsonl (never trained on).
+
+# --- Model ---
+model_name_or_path: google/gemma-4-26B-A4B-it
+moe_balancing: none
+
+# --- Dataset (use an absolute path inside the container, or upload to the Hub and name the repo) ---
+dataset:
+- ./data/train_mix_plus_written.jsonl
+conversation_field: messages
+test_size: 0.01
+
+# --- Parallelism & MoE precision ---
+expert_parallel_size: 8
+fp32_experts: true
+
+# --- Attention & kernels ---
+attn_implementation: sdpa
+packing: true
+max_length: 8192
+
+# --- Training ---
+per_device_train_batch_size: 1
+per_device_eval_batch_size: 1
+gradient_accumulation_steps: 1
+num_train_epochs: 3.0
+
+# --- Optimizer & LR schedule ---
+learning_rate: 1.0e-04
+lr_scheduler_type: cosine
+warmup_steps: 10
+
+# --- Checkpointing & evaluation ---
+save_steps: 100
+eval_strategy: steps
+eval_steps: 50
+save_total_limit: 2
+save_only_model: true
+output_dir: checkpoints/gemma-4-26b-a4b-arena-lora
+
+# --- Logging ---
+logging_steps: 1
+logging_first_step: true
+report_to: none
+remove_unused_columns: false
+dataloader_num_workers: 2
+log_decoded_samples: true  # read once what the model is shown, then turn off
+
+# --- PEFT (language model attention only; the cookbook's targets) ---
+use_peft: true
+lora_target_modules:   # a YAML list, as in Halo's own LoRA example; a comma string matches nothing (smoke run 12-03)
+- q_proj
+- k_proj
+- v_proj
+- o_proj
+- gate_proj
+- up_proj
+- down_proj
+# Smoke run 12-03 with q/k/v/o only and Halo's default rank: 1.4M trainable weights, too small to learn much.
+# Rank 64 / alpha 128 and the dense-MLP layers are what Halo's own LoRA example uses (qwen3-4b-ultrachat-lora.yaml).
+# The MoE expert weights are not LoRA-adaptable and stay frozen.
+lora_r: 64
+lora_alpha: 128
+
+# --- Tokens & chat template ---
+assistant_message_template: "<|turn>model\n"
+pad_token: <pad>

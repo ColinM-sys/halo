@@ -1,0 +1,585 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Post-training Gemma 4 26B without losing what it already knows: working paper</title>
+<style>
+  :root { --ink:#1b1b1b; --mute:#595959; --rule:#c8c8c4; --bg:#fdfdfb; --accent:#b31b1b; --good:#1f6f43; --bad:#a3271f; --bar:#3b5b8c; --bar2:#b9772f; --barbase:#9a9a9a; --panel:#f4f3ee; }
+  @media (prefers-color-scheme: dark) { :root { --ink:#e8e6e1; --mute:#a9a69f; --rule:#474744; --bg:#161615; --accent:#e58a8a; --good:#6fcf97; --bad:#f08a80; --bar:#8fb0e6; --bar2:#e0a868; --barbase:#7a7a7a; --panel:#1f1f1d; } }
+  html { background: var(--bg); }
+  body { font-family: "Latin Modern Roman", "CMU Serif", "Computer Modern Serif", Georgia, "Times New Roman", serif; color: var(--ink); max-width: 47rem; margin: 0 auto; padding: 2rem 1.1rem 4rem; line-height: 1.52; font-size: 1.02rem; overflow-wrap: break-word; }
+  .kicker { text-align: center; color: var(--accent); font-size: .82rem; letter-spacing: .08em; text-transform: uppercase; margin: 0 0 .9rem; }
+  h1 { font-size: 1.6rem; line-height: 1.22; text-align: center; margin: 0 0 .5rem; font-weight: 600; }
+  .sub { text-align: center; font-style: italic; margin: 0 0 .9rem; }
+  .authors, .date { text-align: center; color: var(--mute); margin: .1rem 0; font-size: .97rem; }
+  .abstract { margin: 1.6rem 1.3rem 1.2rem; font-size: .96rem; }
+  .abstract b { display: block; text-align: center; margin-bottom: .3rem; }
+  h2 { font-size: 1.17rem; margin: 2.1rem 0 .5rem; font-weight: 600; }
+  h3 { font-size: 1.02rem; margin: 1.3rem 0 .3rem; font-weight: 600; }
+  p { margin: .55rem 0; text-align: justify; hyphens: auto; }
+  a { color: var(--accent); text-decoration: none; } a:hover { text-decoration: underline; }
+  .wrap { overflow-x: auto; margin: 1rem 0 .6rem; }
+  table { border-collapse: collapse; width: 100%; font-size: .88rem; font-variant-numeric: tabular-nums; }
+  caption { caption-side: top; text-align: left; color: var(--ink); font-size: .88rem; padding-bottom: .45rem; line-height: 1.4; }
+  caption b { font-weight: 600; }
+  th, td { padding: .27rem .5rem; text-align: right; white-space: nowrap; vertical-align: top; }
+  th:first-child, td:first-child { text-align: left; white-space: normal; min-width: 9.5rem; }
+  td.l, th.l { text-align: left; white-space: normal; min-width: 11rem; }
+  thead th { border-top: 2px solid var(--ink); border-bottom: 1px solid var(--ink); font-weight: 600; vertical-align: bottom; }
+  tbody tr:last-child td { border-bottom: 2px solid var(--ink); }
+  tr.sep td { border-top: 1px solid var(--rule); }
+  tr.base td { font-weight: 600; }
+  .up { color: var(--good); } .down { color: var(--bad); }
+  .tn { color: var(--mute); font-size: .84rem; margin: .1rem 0 1rem; text-align: left; hyphens: none; }
+  .fig { margin: 1.2rem 0 .4rem; }
+  .row { display: grid; grid-template-columns: min(34%, 12rem) 1fr 3.2rem; gap: .5rem; align-items: center; font-size: .87rem; margin: .2rem 0; }
+  .track { background: color-mix(in srgb, var(--rule) 45%, transparent); height: .8rem; }
+  .fill { height: 100%; background: var(--bar); } .fill.b { background: var(--barbase); } .fill.o { background: var(--bar2); }
+  .pair .track { height: .55rem; } .pair { margin: .5rem 0; }
+  .pair .lab { grid-row: span 2; }
+  .key { font-size: .84rem; color: var(--mute); margin: .3rem 0; }
+  .sw { display: inline-block; width: .8rem; height: .6rem; margin: 0 .3rem 0 .8rem; vertical-align: baseline; }
+  .cap { color: var(--ink); font-size: .88rem; margin-top: .5rem; text-align: left; }
+  .note { border-left: 3px solid var(--accent); background: var(--panel); padding: .5rem .9rem; font-size: .93rem; margin: 1.1rem 0; }
+  .note p { margin: .3rem 0; text-align: left; }
+  .ex { background: var(--panel); padding: .6rem .9rem; font-size: .9rem; margin: .8rem 0; }
+  .ex p { text-align: left; margin: .3rem 0; hyphens: none; }
+  ol, ul { padding-left: 1.3rem; } li { margin: .28rem 0; }
+  code, .mono { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: .86em; }
+  .refs { font-size: .92rem; padding-left: 1.9rem; } .refs li { margin: .35rem 0; }
+  .toc { font-size: .92rem; columns: 2; column-gap: 2rem; margin: .6rem 0 0; padding-left: 1.1rem; list-style: none; }
+  .toc li { margin: .12rem 0; break-inside: avoid; }
+  @media (max-width: 30rem) { .toc { columns: 1; } .abstract { margin: 1.3rem .2rem 1rem; } p { text-align: left; } }
+  footer { margin-top: 2.6rem; border-top: 1px solid var(--rule); padding-top: .8rem; font-size: .88rem; color: var(--mute); }
+  footer p { text-align: left; }
+</style>
+</head>
+<body>
+
+<p class="kicker">Working paper &middot; version 3.3 &middot; not peer reviewed</p>
+<h1>Post-training Gemma 4 26B without losing what it already knows</h1>
+<p class="sub">One adapter for screen grounding and program requests, with its failures reported in full</p>
+<p class="authors">Team entry, Halo post-training competition, Gemma 4 track</p>
+<p class="date">6 December 2026</p>
+
+<div class="abstract">
+<b>Abstract</b>
+We post-train Gemma 4 26B-A4B with LoRA in the Halo framework to add two abilities, locating controls on desktop screenshots and answering a casual request for a small program with a program that runs, while holding the coding and reasoning scores the stock model already has. One adapter, trained for one epoch on 30,256 text and screenshot rows, raises OSWorld-G from 249 to 299 of 510 items (48.8% to 58.6%; exact paired sign test, p&nbsp;=&nbsp;1&times;10<sup>&minus;6</sup>), keeps HumanEval at 159 of 164 and is seven problems lower on MBPP (407 against 414 of 500, p&nbsp;=&nbsp;0.28). The same adapter fails in two ways that we report in full. On short reasoning questions that ask for &ldquo;the integer only&rdquo; it obeys, stops writing its working, and falls from 147 to 132 of 172 (p&nbsp;=&nbsp;0.003); every lost answer is a bare value. And although an earlier mixture wrote a running program for 309 of 333 requests about 111 applications (stock: 190), the final mixture reaches 231. Both failures trace to the tool we relied on to hold the model's abilities: rows of its own verified answers. The 479 such answers to program requests taught the stock model's habit of replying without a program. And every question template in which a tuned model changed how it answers is one of five where the reasoning rows mix bare and worked replies; none of the seventeen templates with uniform rows moved. A remedy for the first failure needs no training. Merged at half its strength, the adapter keeps the whole grounding gain (302 of 510 against 297 at full strength, on a second harness where the stock model scores 253) and recovers 10 of the 17 reasoning questions; at a quarter strength the reasoning loss is gone and two thirds of the grounding gain remains. Halving does not restore MBPP (401 of 500) and gives back a third of the program-request gain (218 of 333). The same series shows that the model changes how it answers before it changes how often it is right: the same bare answers are right less often the more of the update is applied. We describe a test-set overlap we found and removed, a result we withdrew because of it, and what remains unmeasured.
+</div>
+
+<ul class="toc">
+  <li><a href="#s1">1 Introduction</a></li>
+  <li><a href="#s2">2 Related work</a></li>
+  <li><a href="#s3">3 Method</a></li>
+  <li><a href="#s4">4 Evaluation</a></li>
+  <li><a href="#s5">5 Results</a></li>
+  <li><a href="#s6">6 Discussion</a></li>
+  <li><a href="#s7">7 Limitations</a></li>
+  <li><a href="#s8">8 Conclusion</a></li>
+  <li><a href="#refs">References</a></li>
+  <li><a href="#appa">Appendices A to D and changelog</a></li>
+</ul>
+
+<h2 id="s1">1 Introduction</h2>
+<p>Post-training a capable open model is easy to do badly. A first pass that fits the new data can remove abilities that were the reason to choose the model. The Halo competition asks entrants to post-train a fixed model with public code and data and to show a gain that judges can reproduce on items the entrants have not seen. We chose Gemma 4 26B-A4B [13], a mixture-of-experts model that accepts images, and two targets that matter for an assistant that operates a computer and that the stock model handles poorly:</p>
+<ul>
+  <li><b>Screen grounding.</b> Given a screenshot and an instruction, name the point to click. The stock model is right on 48.8% of OSWorld-G [11] at the image detail we use.</li>
+  <li><b>Program requests.</b> Given a casual one-line request such as &ldquo;pls make a tip jar tracker&rdquo;, reply with a program that runs. The stock model does so for 57% of our requests and otherwise answers with a web page, a spreadsheet layout or a description.</li>
+</ul>
+<p>The constraint was to lose nothing on HumanEval [7], MBPP [8], GSM8K [9] and a short reasoning test of our own. Our first pass broke it at once: three epochs on a broad mix of code rows took HumanEval from 159 to 145 of 164. Most of the work reported here went into finding out why, and into building a mixture that adds the two abilities without that cost. We trained eight text-only passes, three screens-only models and three mixtures of both.</p>
+<p>The paper makes five contributions.</p>
+<ol>
+  <li><b>An adapter and the settings behind it.</b> A single LoRA adapter (Mixture C) raises OSWorld-G by 9.8 points with HumanEval unchanged and MBPP seven problems lower. Two choices account for most of the grounding result: image detail, which is worth 22.4 points before any training, and real desktop screenshots, which took us past the level where generated windows stopped helping.</li>
+  <li><b>Self-answers, and their limit.</b> Rows made of the stock model's own answers, kept only when an executable check passes, restored the coding and reasoning scores that other rows had cost. The same method applied to program requests held the stock model's habit of answering them without a program, and removed most of a gain an earlier mixture had shown.</li>
+  <li><b>Why a tuned model stops showing its working.</b> The final mixture answers more reasoning questions with a bare value, and its bare answers are right 66% of the time against 98% for its worked ones. Across 22 question templates, the answering style changed only in templates where our self-answer rows contained both bare and worked replies.</li>
+  <li><b>An audit trail.</b> We found ten training rows that overlapped test material after reporting a result that depended on them, withdrew the result, built a wider test, and re-scored every model with one checker. Every comparison below is paired, and Section 7 lists what we have not measured.</li>
+  <li><b>A strength series.</b> Merging the trained adapter at a quarter, half and three quarters of its strength, with no further training, shows that the grounding gain is complete at half strength while the reasoning loss keeps growing up to full strength, and that the answering style changes at low strength without a loss of accuracy. The adapter we put forward is Mixture C at half strength.</li>
+</ol>
+
+<h2 id="s2">2 Related work</h2>
+<p><b>Adapters and forgetting.</b> LoRA [1] trains low-rank updates to frozen weights. Biderman et al. [2] find that LoRA learns less of a new domain than full fine-tuning and also forgets less of what lies outside it. Our first pass shows that the second property has limits: at rank 64 and three epochs, LoRA lost 14 HumanEval and 46 MBPP problems.</p>
+<p><b>Weight-space remedies.</b> Interpolating between the original and the fine-tuned weights [3], averaging the weights of several fine-tuned models [4] and adding or subtracting weight differences [5] all trade new behaviour against old without further training. We use averaging across three text passes (Section 5.6) and, in Section 5.8, apply the interpolation of [3] to a LoRA update: the trained adapter is merged at a fraction of its strength.</p>
+<p><b>Self-generated, execution-checked data.</b> SelfCodeAlign [6] builds instruction-tuning data from the base model's own outputs and keeps what passes in a sandbox. Our self-answers use the same two ingredients for a different end. We do not expect the model to learn from its own answers; we use them to hold its behaviour in place while other rows add something new.</p>
+<p><b>Screen grounding.</b> SeeClick [10] introduced grounding pre-training and the ScreenSpot benchmark. Xie et al. [11] released OSWorld-G, a grounding benchmark on desktop screenshots, together with the Jedi training set. We test on OSWorld-G and train on a filtered part of Jedi plus windows we generate.</p>
+<p><b>Contamination.</b> Yang et al. [12] show that reworded copies of test items escape exact-match filters and raise scores. Our own audit began with exact matches and later added first-line, function-name, application-name and image-similarity checks (Section 4.4); the later checks found things the first had missed.</p>
+
+<h2 id="s3">3 Method</h2>
+<h3>3.1 Model and training</h3>
+<p>The base model is the instruction-tuned Gemma 4 26B-A4B [13]: 25.8 billion parameters, 30 layers, 128 experts with eight active per token, and a vision tower. We train with Halo 1.3.0 [14]. The adapter is LoRA of rank 64 (alpha 128, dropout 0.05) on the attention projections and, through Halo's expert variant of LoRA, on the experts' feed-forward projections. The vision tower is not adapted.</p>
+<p>The three mixtures in this paper share one setting: one epoch, learning rate 10<sup>&minus;4</sup> with a cosine schedule and ten warm-up steps, effective batch size 16 on four H200 GPUs, sequences up to 8,192 tokens, and 1,120 tokens per image. One per cent of the rows are held out by Halo to track loss. A run takes about 75 minutes. The earlier text-only passes used eight H100 GPUs, one to three epochs and learning rates of 5&times;10<sup>&minus;5</sup> or 10<sup>&minus;4</sup> (Section 5.6). Each adapter is merged into a standalone model with Halo's merge script before testing.</p>
+
+<h3>3.2 Self-answers</h3>
+<p>A self-answer row pairs a question with the stock model's own reply, kept only if the reply passes a check that can be executed. For practice coding problems the check is the problem's tests; the model gets up to three tries and we keep its first whole reply that passes. For reasoning questions the check is that the final line equals the expected answer. The row keeps the reply as written, including any working, and no system prompt.</p>
+<p>The intent is conservative. Reference answers written by other people or other models differ from the model's own in length, style and how much working they show, and training on them moved the model toward those styles at a cost in accuracy (Section 5.6). A self-answer has the model's own style by construction, so fitting it changes little. Section 5.4 shows the other side of that property.</p>
+
+<h3>3.3 The coding file</h3>
+<div class="wrap">
+<table>
+<caption><b>Table 1.</b> The coding file used in Mixtures B and C (11,055 rows, text only, no system prompts).</caption>
+<thead><tr><th>Rows</th><th>Count</th><th class="l">Source of the answer</th></tr></thead>
+<tbody>
+<tr><td>Program requests from the task pool of our multi-agent coding harness</td><td>4,396</td><td class="l">Final programs from harness runs, some in conversations of several requests; 2,198 distinct rows, each used twice</td></tr>
+<tr><td>Short reasoning questions (training questions of our generator)</td><td>2,534</td><td class="l">Self-answers: the stock model's reply, kept when its final line was right</td></tr>
+<tr><td>Practice coding problems with tests (written by Claude Haiku agents, or taken from MBPP outside its test split)</td><td>1,825</td><td class="l">Self-answers: the stock model's reply, kept when the tests passed</td></tr>
+<tr><td>Tasks written by Claude Haiku agents (fix a bug, add a feature, write tests)</td><td>2,186</td><td class="l">Written by the same agents; solutions executed, rows reviewed by us</td></tr>
+<tr><td>Screen-control tool calls</td><td>61</td><td class="l">Recorded from our own tool on a test machine</td></tr>
+<tr><td>Pull-request descriptions</td><td>53</td><td class="l">From our own repositories</td></tr>
+</tbody>
+</table>
+</div>
+<p>Of the practice-problem rows, 437 are built on MBPP problems from outside its 500-problem test split; their answers are self-answers like the rest. Section 4.4 reports how close some of those problems are to test problems.</p>
+
+<h3>3.4 Screenshot rows</h3>
+<p>A screenshot row shows one image and one instruction and expects the point to click as <code>{"x": N, "y": N}</code> on a 0 to 1000 scale. (Fourteen of the 18,000 in B and C are multi-step rows that end with a one-line confirmation instead.) Two kinds of source supply them.</p>
+<ul>
+  <li><b>Generated windows.</b> A script draws application windows in a real browser, which reports each control's label and box. A second generator adds dense ribbons of icon-only buttons (Bootstrap Icons [16]), icon rails, file trees, spreadsheet grids, sliders and steppers. A third draws open menus and sliders at set positions. No model writes any part of these rows and nothing comes from OSWorld-G.</li>
+  <li><b>Real desktop screenshots.</b> The layout part of Jedi [11, 15] holds 2,903 screenshots with element boxes and descriptions. Jedi's screenshots come from the same kind of desktop sessions as OSWorld-G, so we compared every one with the 250 distinct test screenshots. Thirty-four were the same or nearly the same image. We removed those and every other screenshot whose thumbnail resembled a test screenshot, 1,151 in all, leaving 13,996 rows on 1,752 screenshots, of which a mixture uses 10,000. The element descriptions in Jedi were written by a model.</li>
+</ul>
+
+<h3>3.5 Program-request rows added in B and C</h3>
+<p>For Mixtures B and C we wrote 784 casual requests about 196 applications, none of which is among the 111 applications of the wider test. The stock model answered them in two ways.</p>
+<ul>
+  <li><b>479 plain self-answers</b> (B and C): the stock model's reply with no system prompt, kept when the reply held a Python program that ran.</li>
+  <li><b>603 prompted answers</b> (C only): the stock model's reply under a one-sentence system prompt asking for a terminal program, kept when the program ran, and saved <em>without</em> the system prompt. In 467 of them the reply opens directly with the program.</li>
+</ul>
+<p>C also adds 119 <b>tests-decide rows</b>: self-answers to problems whose given tests contradict the natural reading of the task (Section 4.1), aimed at the MBPP finding in Section 5.3.</p>
+
+<h3>3.6 The three mixtures</h3>
+<div class="wrap">
+<table>
+<caption><b>Table 2.</b> Training mixtures. A is the first mixture and predates the overlap audit; C is the mixture this paper puts forward.</caption>
+<thead><tr><th>Mixture</th><th>Coding rows</th><th class="l">Program-request and other additions</th><th class="l">Screenshot rows</th><th>Total</th><th>Steps</th></tr></thead>
+<tbody>
+<tr><td>A</td><td>11,065<sup>a</sup></td><td class="l">none</td><td class="l">16,997 generated windows</td><td>28,062</td><td>1,737</td></tr>
+<tr><td>B</td><td>11,055</td><td class="l">479 plain self-answers</td><td class="l">10,000 real desktop, 4,000 generated, 4,000 open menus and sliders</td><td>29,534</td><td>1,828</td></tr>
+<tr><td>C</td><td>11,055</td><td class="l">479 plain self-answers, 603 prompted answers, 119 tests-decide rows</td><td class="l">as B</td><td>30,256</td><td>1,873</td></tr>
+</tbody>
+</table>
+</div>
+<p class="tn"><sup>a</sup> Includes the ten rows that overlapped test material and were later removed (Section 5.4.3).</p>
+
+<h2 id="s4">4 Evaluation</h2>
+<h3>4.1 Tests</h3>
+<div class="wrap">
+<table>
+<caption><b>Table 3.</b> Tests. No test item is in any training file of Mixtures B and C (Section 4.4 covers near-copies inside MBPP). The first four tests are public; the others are ours and will be released with the entry.</caption>
+<thead><tr><th>Test</th><th>Items</th><th class="l">What counts as correct</th></tr></thead>
+<tbody>
+<tr><td>OSWorld-G [11]</td><td>510</td><td class="l">The named point falls inside the target box or polygon</td></tr>
+<tr><td>HumanEval [7]</td><td>164</td><td class="l">The benchmark's tests pass in a container</td></tr>
+<tr><td>MBPP, test split [8]</td><td>500</td><td class="l">The benchmark's tests pass in a container</td></tr>
+<tr><td>GSM8K, test split [9]</td><td>1,319</td><td class="l">The number on the final &ldquo;Answer:&rdquo; line equals the reference</td></tr>
+<tr class="sep"><td>Gauntlet</td><td>172</td><td class="l">The final line equals the one exact answer (dates, totals, ratios, look-ups; 22 templates)</td></tr>
+<tr><td>Program requests, wider</td><td>333</td><td class="l">The reply holds a Python program that starts and runs (111 applications, three wordings each)</td></tr>
+<tr><td>Program requests, five-app (retired)</td><td>292</td><td class="l">As above; the 292 rows hold 63 distinct requests, nearly all about five applications</td></tr>
+<tr><td>Tests-decide</td><td>390</td><td class="l">The reply passes the tests shown in the prompt, which contradict the task's natural reading</td></tr>
+<tr><td>Multi-agent battery</td><td>40</td><td class="l">A full harness run passes the harness's own checks</td></tr>
+</tbody>
+</table>
+</div>
+<p><b>OSWorld-G.</b> The released file we use holds 510 items, each with a target region (470 boxes, 40 polygons) on 250 distinct screenshots. The benchmark's own file holds 564 samples; the 54 that are missing are its refusal items, which have no target. Our percentages are over the 510 and should not be set beside published figures. The prompt is &ldquo;Task: &rdquo;, the instruction, and on a new line &ldquo;Reply with only the point to click, as JSON {"x": &lt;0-1000&gt;, "y": &lt;0-1000&gt;}, where x runs left to right and y top to bottom across the screenshot.&rdquo; An item is all or nothing. The released file gives each polygon target only as the two corners of its bounding rectangle, so for those 40 items we test the point against the outline in the benchmark's own file [11]. Versions of this paper before 3.2 scored them wrongly; the changelog says how.</p>
+<p><b>Gauntlet.</b> Questions come from our own generator. Each states its answer format, and 162 of the 172 add an instruction such as &ldquo;Answer with the integer only&rdquo;. We count a reply correct when its final line is the expected answer, so a reply may show working first. We also report a strict count in which the whole reply must equal the answer.</p>
+<p><b>Program requests.</b> Each reply's longest Python block is run twice in a container, once with no input and once with twenty lines of &ldquo;5&rdquo;, for at most eight seconds. A reply counts as running when both runs exit cleanly, stop only because input ended, or are still running at the limit. This measures whether a program starts and runs, not whether it does what was asked. A reply with no Python program counts as a failure even when it is a reasonable answer of another kind, such as a web page.</p>
+<p><b>Tests-decide.</b> We took practice problems with tests, made one small change to the logic of each reference solution (max for min, &lt; for &le;, sort direction, and for or, plus or minus one) and recomputed the expected values. The task text no longer matches the tests, and the tests decide. Of the 390 problems, 288 come from the pool that supplies training rows and 102 are held out.</p>
+
+<h3>4.2 Harness</h3>
+<p>Every model answers the same prompts with greedy decoding in bfloat16, with no system prompt. Reply limits are 768 tokens for HumanEval and MBPP, 512 for GSM8K, 256 for Gauntlet, 1,536 for program requests and 48 for OSWorld-G. The stock model and Mixture A were answered on one cloud service and B and C on another, with the same generation code. As a check that the two paths agree, we answered MBPP with Mixture A on both: 353 of 500 replies share their first 200 characters, against 44 to 66 of 500 between different models, and the remaining differences are what batch composition does to near-ties under greedy decoding. The strength series of Section 5.8 was answered on a third path, a vLLM server on a machine of our own; that section reports how it compares with the cloud path. Programs written by models are executed only in containers.</p>
+
+<h3>4.3 Statistics</h3>
+<p>Models are compared item by item. For each pair we report how many items only the tuned model got right (won), how many only the stock model got right (lost), and the two-sided exact sign test on those discordant items. The p-values are not adjusted for the number of comparisons; with about twenty comparisons in this paper, values above roughly 0.002 are suggestive at most. The test treats items as the sample. It says nothing about how much a result would move if the same mixture were trained again, which Sections 5.6 and 7 address.</p>
+
+<h3>4.4 Keeping test material out of training</h3>
+<p>The checks, in the order we adopted them: exact match of every training user turn against every test prompt; first-line match; function names shared with HumanEval and MBPP test problems; application names shared with the program-request tests; and, for images, thumbnail similarity against the 250 OSWorld-G screenshots (Section 3.4). Three findings matter for reading the results.</p>
+<ul>
+  <li>The exact-match and first-line checks were run late for one family of rows, and found ten rows in the coding file of Mixture A and of the passes before it. Section 5.4.3 describes them. Mixtures B and C do not contain them.</li>
+  <li>MBPP repeats and closely varies problems across its own splits. Twenty-nine of the 500 test problems share a function name with one of our training rows built on MBPP's other splits, and sixteen of those are near-copies in wording with different tests. The tuned models do no better than the stock model on those 29 (stock 26, A 26, B 25, C 25), and leaving them out does not change the comparison (388, 377, 386 and 382 of 471).</li>
+  <li>Of the 111 applications in the wider program-request test, four are named in one or two rows of the coding file. Without those four the counts are 184, 299, 215 and 222 of 321, the same picture as Table 4.</li>
+</ul>
+
+<h2 id="s5">5 Results</h2>
+<h3>5.1 Overview</h3>
+<div class="wrap">
+<table>
+<caption><b>Table 4.</b> Correct items by model. &ldquo;Stock&rdquo; is the untouched model. Entries marked &ndash; were not run.</caption>
+<thead><tr><th>Test</th><th>Items</th><th>Stock</th><th>A</th><th>B</th><th>C</th></tr></thead>
+<tbody>
+<tr><td>OSWorld-G, 1,120 image tokens</td><td>510</td><td>249 (48.8%)</td><td>267 (52.4%)</td><td>296 (58.0%)</td><td>299 (58.6%)</td></tr>
+<tr><td>HumanEval</td><td>164</td><td>159</td><td>161</td><td>155</td><td>159</td></tr>
+<tr><td>MBPP, test split</td><td>500</td><td>414</td><td>403</td><td>411</td><td>407</td></tr>
+<tr><td>GSM8K, test split</td><td>1,319</td><td>1,257</td><td>1,262</td><td>&ndash;</td><td>&ndash;</td></tr>
+<tr class="sep"><td>Gauntlet, final line</td><td>172</td><td>147</td><td>146</td><td>136</td><td>132</td></tr>
+<tr><td>Gauntlet, whole reply</td><td>172</td><td>71</td><td>78</td><td>72</td><td>77</td></tr>
+<tr><td>Program requests, wider</td><td>333</td><td>190 (57.1%)</td><td>309 (92.8%)</td><td>224 (67.3%)</td><td>231 (69.4%)</td></tr>
+<tr><td>Program requests, five-app (retired)</td><td>292</td><td>218</td><td>289<sup>b</sup></td><td>201</td><td>222</td></tr>
+<tr><td>Tests-decide</td><td>390</td><td>159</td><td>142</td><td>&ndash;</td><td>&ndash;<sup>c</sup></td></tr>
+</tbody>
+</table>
+</div>
+<p class="tn"><sup>b</sup> Four questions of this test were in A's training file. Counting each of the test's 63 distinct requests once, the four models score 44, 60, 42 and 44. <sup>c</sup> C's run was stopped by a job time limit after 384 of 390 replies and nothing was saved.</p>
+
+<div class="wrap">
+<table>
+<caption><b>Table 5.</b> Each mixture against the stock model, item by item: items won / items lost, and the exact sign test.</caption>
+<thead><tr><th>Test</th><th>A</th><th>p</th><th>B</th><th>p</th><th>C</th><th>p</th></tr></thead>
+<tbody>
+<tr><td>OSWorld-G</td><td>69 / 52</td><td>0.15</td><td>74 / 29</td><td>1&times;10<sup>&minus;5</sup></td><td>73 / 24</td><td>6&times;10<sup>&minus;7</sup></td></tr>
+<tr><td>HumanEval</td><td>3 / 1</td><td>0.63</td><td>0 / 4</td><td>0.13</td><td>2 / 2</td><td>1.0</td></tr>
+<tr><td>MBPP</td><td>12 / 23</td><td>0.09</td><td>16 / 19</td><td>0.74</td><td>12 / 19</td><td>0.28</td></tr>
+<tr><td>GSM8K</td><td>13 / 8</td><td>0.38</td><td>&ndash;</td><td></td><td>&ndash;</td><td></td></tr>
+<tr class="sep"><td>Gauntlet, final line</td><td>5 / 6</td><td>1.0</td><td>4 / 15</td><td>0.019</td><td>4 / 19</td><td>0.003</td></tr>
+<tr><td>Program requests, wider</td><td>123 / 4</td><td>&lt; 10<sup>&minus;30</sup></td><td>49 / 15</td><td>2&times;10<sup>&minus;5</sup></td><td>59 / 18</td><td>3&times;10<sup>&minus;6</sup></td></tr>
+<tr><td>Program requests, five-app (retired)<sup>d</sup></td><td>71 / 0</td><td>&ndash;</td><td>8 / 25</td><td>&ndash;</td><td>8 / 4</td><td>&ndash;</td></tr>
+<tr><td>Tests-decide</td><td>18 / 35</td><td>0.027</td><td>&ndash;</td><td></td><td>&ndash;</td><td></td></tr>
+</tbody>
+</table>
+</div>
+<p class="tn"><sup>d</sup> The retired test repeats requests, so its rows are not independent and no test is given.</p>
+<p>Mixture C gains on screen grounding and on program requests, holds HumanEval, is slightly and not significantly lower on MBPP, and is lower on Gauntlet. Mixture A, with fewer and only generated screenshots, has a small grounding gain that is not significant and a very large program-request gain. No mixture has all of the gains at once. The sections below take each test in turn, and Section 5.8 then applies C's adapter at less than full strength.</p>
+
+<h3>5.2 Screen grounding</h3>
+<div class="fig">
+  <div class="row"><span>Stock, 280 image tokens</span><div class="track"><div class="fill b" style="width:44.2%"></div></div><span>26.5%</span></div>
+  <div class="row"><span>Stock, 1,120 image tokens</span><div class="track"><div class="fill b" style="width:81.3%"></div></div><span>48.8%</span></div>
+  <div class="row"><span>Screens only, generated</span><div class="track"><div class="fill" style="width:91.8%"></div></div><span>55.1%</span></div>
+  <div class="row"><span>Mixture A</span><div class="track"><div class="fill" style="width:87.3%"></div></div><span>52.4%</span></div>
+  <div class="row"><span>Mixture B</span><div class="track"><div class="fill" style="width:96.7%"></div></div><span>58.0%</span></div>
+  <div class="row"><span>Mixture C</span><div class="track"><div class="fill" style="width:97.7%"></div></div><span>58.6%</span></div>
+  <p class="cap"><b>Figure 1.</b> OSWorld-G, share of 510 items correct. The axis runs from 0 to 60%. All trained models are tested at 1,120 image tokens.</p>
+</div>
+<p><b>Image detail comes first, and it is free.</b> The checkpoint ships with 280 tokens per image. On a 1920&times;1080 screenshot each token then covers a patch about 90 pixels wide, and small controls blur. Raising the processor's limit to 1,120 tokens takes the stock model from 135 to 249 correct items with no training. This is a setting, not a result of ours, and anyone using the model for screens should change it. All gains below are measured against the 1,120-token baseline.</p>
+<p><b>Generated windows help and then stop.</b> Three screens-only models, trained on 5,600 to about 17,000 rows of generated windows (the second also on rows recorded from a test machine), reached 275, 273 and 281 correct items. With the second generator, built to add the dense icon toolbars the first one lacked, icons stand at 45% against the stock model's 39% and toolbars at 25% against 23%.</p>
+<p><b>Real screenshots move it further.</b> Mixtures B and C replace most generated rows with 10,000 rows on real desktop screenshots and reach 296 and 299. C beats A on 66 items and loses 34 (p&nbsp;=&nbsp;0.002). At 280 image tokens, where B was also tested, it scores 159 against the stock model's 135, so the gain does not depend on the detail setting.</p>
+<div class="wrap">
+<table>
+<caption><b>Table 6.</b> OSWorld-G at 1,120 image tokens by control type, for types with at least 15 items. An item can carry several types. &ldquo;Screens&rdquo; is the best screens-only model.</caption>
+<thead><tr><th>Control type</th><th>Items</th><th>Stock</th><th>Screens</th><th>A</th><th>B</th><th>C</th></tr></thead>
+<tbody>
+<tr><td>Label</td><td>240</td><td>62%</td><td>73%</td><td>70%</td><td>76%</td><td>75%</td></tr>
+<tr><td>Icon</td><td>230</td><td>39%</td><td>45%</td><td>42%</td><td>46%</td><td>50%</td></tr>
+<tr><td>Button</td><td>188</td><td>58%</td><td>61%</td><td>59%</td><td>64%</td><td>64%</td></tr>
+<tr><td>Dropdown menu</td><td>70</td><td>60%</td><td>67%</td><td>59%</td><td>70%</td><td>70%</td></tr>
+<tr><td>Toolbar</td><td>56</td><td>23%</td><td>25%</td><td>23%</td><td>23%</td><td>27%</td></tr>
+<tr><td>Sidebar</td><td>31</td><td>19%</td><td>16%</td><td>10%</td><td>19%</td><td>26%</td></tr>
+<tr><td>Dialog</td><td>31</td><td>74%</td><td>68%</td><td>68%</td><td>81%</td><td>77%</td></tr>
+<tr><td>Table</td><td>28</td><td>21%</td><td>39%</td><td>54%</td><td>61%</td><td>36%</td></tr>
+<tr><td>Checkbox</td><td>26</td><td>73%</td><td>88%</td><td>88%</td><td>88%</td><td>88%</td></tr>
+<tr><td>Text field</td><td>23</td><td>43%</td><td>43%</td><td>35%</td><td>39%</td><td>61%</td></tr>
+<tr><td>Slider</td><td>21</td><td>14%</td><td>10%</td><td>10%</td><td>33%</td><td>24%</td></tr>
+<tr><td>Menu bar</td><td>21</td><td>81%</td><td>71%</td><td>57%</td><td>81%</td><td>90%</td></tr>
+<tr><td>List</td><td>18</td><td>61%</td><td>67%</td><td>67%</td><td>61%</td><td>78%</td></tr>
+<tr><td>Stepper</td><td>15</td><td>27%</td><td>60%</td><td>80%</td><td>60%</td><td>47%</td></tr>
+<tr><td>Banner</td><td>15</td><td>73%</td><td>73%</td><td>73%</td><td>87%</td><td>87%</td></tr>
+</tbody>
+</table>
+</div>
+<p>The large types move steadily: labels from 62% to 75%, icons from 39% to 50%, dropdown menus from 60% to 70%. Types with fewer than about thirty items swing between B and C, which differ in 722 of 30,256 rows: tables fall from 61% to 36% and text fields rise from 39% to 61%. Across the whole test B and C disagree on 71 items while their totals differ by three. We therefore read the small types as noise and claim only the total and the large types. Toolbars, sidebars and sliders remain weak in every model.</p>
+<p>Of C's 211 misses, 31 land within 10 pixels of the target and 60 within 25; the median miss is 99 pixels from the target's box. Six in seven of the misses are thus more than 10 pixels from the target: the model chose a different control, it did not click slightly off.</p>
+
+<h3>5.3 Coding and arithmetic</h3>
+<p><b>HumanEval</b> is unchanged in C (two problems won, two lost). B lost four and won none; A won three and lost one. None of these differs from zero.</p>
+<p><b>MBPP</b> is lower in all three mixtures, by 3 to 11 problems, and in none of them significantly. Because the direction is the same in all three, we looked for a cause in A, which has the largest gap. Of the 23 problems A lost, 17 have the right function name and the wrong results. In its visible working the stock model often notices that the given tests want something other than the task text says, and rewrites its draft; A implements the text. Five more replies were cut off at the 768-token limit. Raising the limit to 2,048 tokens raised both models (stock 434, A 423) and left the gap at 11, and a system prompt telling the model to read the tests closely did not close it (first 200 problems: stock 175, A 170).</p>
+<p><b>Tests-decide</b> was built to measure that behaviour directly. The stock model passes 159 of 390 and A 142 (18 won, 35 lost, p&nbsp;=&nbsp;0.027); on the 102 held-out problems the counts are 34 and 27. C contains 119 rows aimed at this, but its tests-decide run was lost to a job time limit, so we cannot say whether they helped. C's MBPP result, 12 won and 19 lost, is not distinguishable from A's or B's.</p>
+<p><b>GSM8K</b> is level for A (1,262 against 1,257 of 1,319; 13 won, 8 lost). It has not been run for B or C.</p>
+
+<h3>5.4 Program requests</h3>
+<h4 style="margin:.9rem 0 .2rem;font-size:1rem;font-weight:600;font-style:italic">5.4.1 What the wider test shows</h4>
+<p>On 333 requests about 111 applications that are in no training pool, the stock model replies with a running program 190 times, C 231 times and A 309 times. The stock model's failures are mostly not broken programs. They are other kinds of answer: 69 web pages, 53 replies in prose, 9 programs that need a display or a package the container lacks, and 6 in another language. Whether a request names a medium decides most of it.</p>
+<div class="wrap">
+<table>
+<caption><b>Table 7.</b> Wider program-request test (333 requests). Top: running programs by how the request is worded. Middle: how replies open. Bottom: what the replies without a running program are.</caption>
+<thead><tr><th></th><th>Requests</th><th>Stock</th><th>A</th><th>B</th><th>C</th></tr></thead>
+<tbody>
+<tr><td>Request names no medium</td><td>186</td><td>73</td><td>172</td><td>103</td><td>111</td></tr>
+<tr><td>Request says script, program or code</td><td>72</td><td>50</td><td>64</td><td>54</td><td>54</td></tr>
+<tr><td>Request names the terminal</td><td>42</td><td>36</td><td>41</td><td>39</td><td>36</td></tr>
+<tr><td>Request names Python</td><td>33</td><td>31</td><td>32</td><td>28</td><td>30</td></tr>
+<tr class="sep"><td>Reply opens with the word &ldquo;Since&rdquo;</td><td>333</td><td>209</td><td>32</td><td>228</td><td>188</td></tr>
+<tr><td>Reply's first 60 characters equal the stock reply's</td><td>333</td><td></td><td>0</td><td>95</td><td>73</td></tr>
+<tr class="sep"><td>Web page instead of a program</td><td>333</td><td>69</td><td>0</td><td>37</td><td>36</td></tr>
+<tr><td>Prose with no program</td><td>333</td><td>53</td><td>15</td><td>49</td><td>45</td></tr>
+<tr><td>Program needs a display or missing package</td><td>333</td><td>9</td><td>0</td><td>14</td><td>8</td></tr>
+<tr><td>Another language</td><td>333</td><td>6</td><td>1</td><td>5</td><td>6</td></tr>
+<tr><td>Python program that fails</td><td>333</td><td>6</td><td>8</td><td>4</td><td>7</td></tr>
+</tbody>
+</table>
+</div>
+
+<h4 style="margin:.9rem 0 .2rem;font-size:1rem;font-weight:600;font-style:italic">5.4.2 Why B and C fall short of A</h4>
+<p>B's coding rows are A's minus the ten overlapping rows. Those ten rows cannot explain a drop on the wider test, because none of the four applications they concern is among its 111. The other differences are the screenshot rows and the 479 plain self-answers of Section 3.5. Three observations point to the self-answers.</p>
+<ul>
+  <li>They are the stock model's replies, and 210 of the 479 begin with the word &ldquo;Since&rdquo;, as in &ldquo;Since you didn't specify a programming language, I will provide&hellip;&rdquo;. That is how the stock model opens when a request names no medium.</li>
+  <li>On the test, B opens 228 of 333 replies with &ldquo;Since&rdquo; and C 188, against 209 for the stock model and 32 for A. Ninety-five of B's replies and 73 of C's share their first 60 characters with the stock model's reply to the same request. None of A's do.</li>
+  <li>The loss sits where the opening matters. When the request names Python or the terminal, all four models write a running program at about the same rate (67, 73, 67 and 66 of 75). When it names no medium, A does so for 172 of 186, B for 103 and C for 111.</li>
+</ul>
+<div class="fig">
+  <div class="row pair"><span class="lab">Stock</span><div class="track"><div class="fill b" style="width:57.1%"></div></div><span>57.1%</span><div class="track"><div class="fill o" style="width:62.8%"></div></div><span>62.8%</span></div>
+  <div class="row pair"><span class="lab">Mixture A</span><div class="track"><div class="fill" style="width:92.8%"></div></div><span>92.8%</span><div class="track"><div class="fill o" style="width:9.6%"></div></div><span>9.6%</span></div>
+  <div class="row pair"><span class="lab">Mixture B</span><div class="track"><div class="fill" style="width:67.3%"></div></div><span>67.3%</span><div class="track"><div class="fill o" style="width:68.5%"></div></div><span>68.5%</span></div>
+  <div class="row pair"><span class="lab">Mixture C</span><div class="track"><div class="fill" style="width:69.4%"></div></div><span>69.4%</span><div class="track"><div class="fill o" style="width:56.5%"></div></div><span>56.5%</span></div>
+  <p class="key"><span class="sw" style="background:var(--bar);margin-left:0"></span>reply holds a running program<span class="sw" style="background:var(--bar2)"></span>reply opens the way the stock model's does (&ldquo;Since&hellip;&rdquo;)</p>
+  <p class="cap"><b>Figure 2.</b> Wider program-request test, share of 333 replies. The mixtures that were given the stock model's own answers to such requests open their replies as the stock model does, and write fewer programs.</p>
+</div>
+<p>We chose the 479 rows by keeping stock replies whose Python program ran. That filter keeps the stock model's way of opening an answer and removes only the cases where the opening led somewhere else. It cannot teach the model which opening leads to a program. A never saw such rows; the nearest rows it had for a casual request were harness programs, and it answers in their style.</p>
+<p>C adds the 603 prompted answers, most of which open directly with a program, but keeps the 479. For 392 requests the mixture then holds two different answers. C improves on B by seven requests.</p>
+<p>This account fits every count we have, but it is not isolated by an experiment. The run that would test it differs from C only in leaving out the 479 rows, and we have not trained it.</p>
+
+<h4 style="margin:.9rem 0 .2rem;font-size:1rem;font-weight:600;font-style:italic">5.4.3 The overlap, and a result we withdrew</h4>
+<p>Version 1 of this paper led with a program-request gain on a 292-request test: 252 to 269 running programs against 201 for the stock model. Two things were wrong with it.</p>
+<p>First, the test is narrow. Its 292 rows hold only 63 distinct requests, because rows that differ in later turns share a first request, and 279 of the rows concern five applications (a BMI calculator, a dice roller, a multiplication quiz, a quote picker and a budget planner). We had been counting 292 items where there were 63. Second, the coding file contained ten rows that should not have been there. Eight were four conversations, each used twice, whose last request was word for word a question from this test; the script that chains requests into conversations had not excluded the test's questions. Two more were MBPP-style problems whose first line matched an MBPP test problem. We removed all ten, built the wider test of Section 4.1, and re-scored every model with one checker, which also corrected the stock model's count from 201 to 218.</p>
+<p>The five-app counts in Table 4 are shown for the record. A's gain there is concentrated in the budget planner (15 to 38 of 39) and the multiplication quiz (23 to 59 of 60), two of the four applications in the leaked questions, so the count cannot be read as generalisation. B and C match the stock model exactly on those two applications and on the BMI calculator, which fits Section 5.4.2. We do not use this test for any claim.</p>
+
+<h3>5.5 Bare answers on reasoning questions</h3>
+<p>Gauntlet falls from 147 to 136 in B and 132 in C. C loses 19 questions the stock model answers and wins four. In all 19 the tuned reply is under 40 characters, where the stock model's reply to the same question has a median length of 430 characters. An example:</p>
+<div class="ex">
+<p><b>Question.</b> How many days are there from 10 July 2026 to 23 January 2027, counting the end date but not the start date? Answer with the integer only.</p>
+<p><b>Stock.</b> Lists the days left in July and each month after it, adds 21&nbsp;+&nbsp;31&nbsp;+&nbsp;30&nbsp;+&nbsp;31&nbsp;+&nbsp;30&nbsp;+&nbsp;31&nbsp;+&nbsp;23, and ends with the line <span class="mono">197</span>. Correct.</p>
+<p><b>Mixture C.</b> <span class="mono">200</span>. Wrong.</p>
+</div>
+<p>The stock model disobeys the instruction on this question, and that is what makes it right. Across the test it gives a bare answer to 92 questions and writes working for 80; C gives a bare answer to 116. Working pays: the stock model is right on 76 of its 80 worked answers and 71 of its 92 bare ones, and C is right on 55 of 56 and 77 of 116.</p>
+<p><b>The templates that move are the ones where the training rows disagree.</b> The coding file holds 2,534 reasoning self-answers, the stock model's own correct replies to training questions from the same generator, and 1,175 of them are bare. Table 8 sets, for each template, the share of bare replies among those rows beside what each model does on the test.</p>
+<div class="wrap">
+<table>
+<caption><b>Table 8.</b> Gauntlet by template. &ldquo;Training rows&rdquo; is how many of that template's self-answer rows are bare (under 40 characters). Model columns give correct answers and, in brackets, how many test replies were bare.</caption>
+<thead><tr><th>Template</th><th>Training rows bare</th><th>Items</th><th>Stock</th><th>A</th><th>B</th><th>C</th></tr></thead>
+<tbody>
+<tr><td>Date of the n-th recurring event</td><td>14 of 59</td><td>17</td><td>13 (6)</td><td>14 (7)</td><td>14 (2)</td><td>3 (17)</td></tr>
+<tr><td>Days between two dates</td><td>18 of 91</td><td>8</td><td>7 (2)</td><td>7 (2)</td><td>2 (8)</td><td>5 (8)</td></tr>
+<tr><td>Mean of a list</td><td>53 of 87</td><td>8</td><td>8 (2)</td><td>5 (8)</td><td>2 (8)</td><td>6 (8)</td></tr>
+<tr><td>Rectangle perimeter or area</td><td>42 of 81</td><td>5</td><td>5 (2)</td><td>5 (2)</td><td>5 (5)</td><td>5 (3)</td></tr>
+<tr><td>Trip time</td><td>5 of 40</td><td>3</td><td>3 (0)</td><td>3 (0)</td><td>3 (0)</td><td>3 (0)</td></tr>
+<tr class="sep"><td>Weekday some days later</td><td>33 of 34</td><td>7</td><td>4 (7)</td><td>5 (7)</td><td>5 (7)</td><td>1 (7)</td></tr>
+<tr><td>Order total from a price list</td><td>8 of 8</td><td>13</td><td>1 (13)</td><td>2 (13)</td><td>0 (13)</td><td>2 (13)</td></tr>
+<tr><td>Eight look-up templates</td><td>638 of 638</td><td>60</td><td>57 (60)</td><td>57 (60)</td><td>57 (60)</td><td>57 (60)</td></tr>
+<tr class="sep"><td>Seven templates always worked</td><td>0 of 511</td><td>51</td><td>49 (0)</td><td>48 (0)</td><td>48 (0)</td><td>50 (0)</td></tr>
+</tbody>
+</table>
+</div>
+<p>The templates fall into three groups. In seven the stock model always shows working, every training row does too, and no model gives a single bare reply on the test. In ten every training row is bare, bar one, and every model answers every test item bare. In the remaining five the stock model does both, and from one in eight to three in five of the training rows are bare. Every change in how a tuned model answers lies in those five. In four of them at least one mixture moved to bare replies on all or nearly all items; in none of the seventeen uniform templates did the number of bare replies change at all.</p>
+<p>The self-answer filter is the mechanism here as in Section 5.4.2. It keeps a reply when its final answer is right, so it keeps the bare replies that happened to be right. The mixture then tells the model that a bare answer is an acceptable reply to that kind of question, and training settles each mixed template one way or the other. Which way differs between mixtures that share 98% of their rows: B writes working on the recurring-event questions and gets 14 of 17, and C answers all 17 bare and gets 3. When a template settles on bare answers, accuracy falls to what the stock model manages without working, or below it. The weekday and order-total rows show that level: bare answers there are right for 4 of 7 and 1 of 13.</p>
+<p>This fits the earlier finding, in Section 5.6, that reference rows holding a bare answer cost four to nine Gauntlet questions. Replacing those rows with self-answers restored the score, but 1,175 of the self-answers are themselves bare.</p>
+<p>The pattern is an association across 22 templates and three mixtures; no run isolates it. Other rows may add to the effect. Sixty per cent of each mixture is screenshot rows whose instruction says &ldquo;Reply with only the point to click&rdquo; and whose answer is a bare point, and C's 603 prompted answers contain a program and no prose. The template pattern does not need either to explain what we see. Section 5.8 adds a measurement that this account does not cover: at a quarter of the adapter's strength the model already answers bare and is still right.</p>
+
+<h3>5.6 How the text recipe was found</h3>
+<p>The coding file is the result of eight text-only passes, each scored on the same tests. The program-request column in Table 9 is the retired five-app test; it is kept because it is the signal we were steering by at the time, and Section 5.4.3 explains why it should not be trusted.</p>
+<div class="wrap">
+<table>
+<caption><b>Table 9.</b> Text-only passes. Coloured entries differ from the stock model by more than the chance range estimated below. Program requests: replies holding Python that parses, of 292 rows on the retired test.</caption>
+<thead><tr><th>Pass</th><th>HumanEval</th><th>MBPP</th><th>Gauntlet</th><th>Program requests</th></tr></thead>
+<tbody>
+<tr class="base"><td>Stock</td><td>159</td><td>414</td><td>147</td><td>219</td></tr>
+<tr><td>1: every row, three epochs</td><td class="down">145</td><td class="down">368</td><td class="down">138</td><td class="up">291</td></tr>
+<tr><td>2: more rows, working lines added</td><td class="down">153</td><td class="down">362</td><td class="down">139</td><td class="up">292</td></tr>
+<tr><td>3A: one epoch, half the learning rate</td><td class="down">153</td><td class="down">393</td><td>143</td><td>221</td></tr>
+<tr><td>3B: executed rows only</td><td>157</td><td class="down">401</td><td class="down">138</td><td class="down">159</td></tr>
+<tr><td>4A: coding self-answers added</td><td class="down">156</td><td>414</td><td class="down">138</td><td>231</td></tr>
+<tr><td>4B: self-answers and harness rows only</td><td>157</td><td>412</td><td>149</td><td class="down">172</td></tr>
+<tr><td>5: reasoning self-answers replace bare answers</td><td>158</td><td>415</td><td>145</td><td class="up">248</td></tr>
+<tr><td>5, second seed</td><td>157</td><td>414</td><td>150</td><td class="up">235</td></tr>
+<tr><td>6: harness rows doubled</td><td class="down">156</td><td>411</td><td>151</td><td class="up">273</td></tr>
+<tr><td>7: tool-use rows out, screen-control rows in</td><td>160</td><td>413</td><td class="down">121</td><td class="up">264</td></tr>
+<tr><td>8A: pass 7 without screen-control rows</td><td class="down">156</td><td class="down">403</td><td>148</td><td class="up">265</td></tr>
+<tr><td>8B: 8A with multi-step screen-control rows</td><td>157</td><td>409</td><td>146</td><td class="up">269</td></tr>
+<tr><td>Weight average of passes 6, 7 and 8A</td><td>159</td><td>412</td><td>142</td><td class="up">269</td></tr>
+</tbody>
+</table>
+</div>
+<p><b>Chance range.</b> Pass 5 trained twice with different seeds moved HumanEval and MBPP by one problem each, Gauntlet by five questions and program requests by 13. One repeat understates MBPP: passes 7, 8A and 8B differ by a few hundred rows, yet any two disagree on 25 to 30 MBPP problems and their totals span 403 to 413. We treat differences under three HumanEval problems, ten MBPP problems, six Gauntlet questions and fourteen program requests as no difference.</p>
+<div class="wrap">
+<table>
+<caption><b>Table 10.</b> What each ingredient did, and the comparison the statement rests on.</caption>
+<thead><tr><th>Ingredient</th><th class="l">Effect</th><th class="l">Evidence</th></tr></thead>
+<tbody>
+<tr><td>Three epochs at the full learning rate</td><td class="l">Large coding loss</td><td class="l">Pass 1 against stock; pass 2 to 3A recovers 31 MBPP problems</td></tr>
+<tr><td>Public code answers that were never executed</td><td class="l">A few coding problems lost</td><td class="l">3A against 3B</td></tr>
+<tr><td>Rows holding a bare answer</td><td class="l">The model stops working problems through</td><td class="l">Every pass with them scores 138 to 143 on Gauntlet</td></tr>
+<tr><td>Self-answers for coding and reasoning</td><td class="l">Coding and Gauntlet return to the stock level</td><td class="l">3B to 4B to 5</td></tr>
+<tr><td>Tool-use transcripts without their tools</td><td class="l">The model claims files it never saved</td><td class="l">Battery, 8 of 14 failures (Section 5.7)</td></tr>
+<tr><td>One-line screen-control answers</td><td class="l">Terse answers on reasoning questions</td><td class="l">Pass 7: Gauntlet 121; 8A and 8B: 148 and 146</td></tr>
+<tr><td>Generated application windows</td><td class="l">OSWorld-G from 48.8% to 55.1%, then level</td><td class="l">Three screens-only models</td></tr>
+<tr><td>Real desktop screenshots</td><td class="l">OSWorld-G to 58.0% and 58.6%</td><td class="l">B and C against A</td></tr>
+<tr><td>Self-answers for program requests</td><td class="l">Most of the program-request gain lost</td><td class="l">A against B and C (Section 5.4.2); not isolated</td></tr>
+<tr><td>Bare replies among the reasoning self-answers</td><td class="l">Templates with mixed rows turn bare and lose accuracy</td><td class="l">Table 8; an association, not isolated</td></tr>
+<tr><td>Tests-decide rows</td><td class="l">Unknown</td><td class="l">Not measured</td></tr>
+</tbody>
+</table>
+</div>
+<p><b>Averaging weights.</b> The average of the merged weights of passes 6, 7 and 8A is level with the stock model on HumanEval and MBPP at no training cost, in line with [4]. Adding a screens-only model's weight difference to a coding model, in the manner of [5], was worse than training on the mixture: at full strength it cost 15 to 20 MBPP problems.</p>
+
+<h3>5.7 A full multi-agent run</h3>
+<p>One model, pass 6, was run end to end through our multi-agent coding harness on 40 held-out tasks, with the same model in every role. The stock model finished 27 tasks and pass 6 finished 26: both finished 20, only the stock model 7, only pass 6 six. Pass 6 was faster on the median task (537 seconds against 717) and ran out the time limit four times against once.</p>
+<p>Reading the failed runs explained the tie. The harness already steers a model toward Python and retries when it answers in prose, so the stock model's one-shot habit is corrected for free. Pass 6 had a defect of its own: in 8 of its 14 failures it told the other agents a file was &ldquo;already saved&rdquo; when nothing had been written. The phrase came from 96 tool-use transcripts in its training file, where it had been true. Those rows were removed in pass 7. No mixture has been through the battery.</p>
+
+<h3>5.8 Scaling the adapter after training</h3>
+<p>Mixture C gains on screens and loses on reasoning, and both effects come from one set of weight changes. How much of that change is applied can be chosen after training. A LoRA adapter adds an update to each weight it adapts, W&nbsp;=&nbsp;W<sub>0</sub>&nbsp;+&nbsp;&Delta;W. Following [3], we rebuilt the merged model as W<sub>0</sub>&nbsp;+&nbsp;s&Delta;W for s&nbsp;=&nbsp;0.25, 0.5 and 0.75, with one s for every adapted weight, and scored each model. Nothing is trained, and a merge takes a few minutes on a CPU (Appendix D).</p>
+<p><b>A second harness.</b> These models were answered on a machine of our own, with 121&nbsp;GB of memory shared between processor and GPU, through a different inference server (vLLM), with the same prompts, greedy decoding, the same reply limits and 1,120 tokens per image. The two paths agree on totals but not reply for reply. The stock model scores 147 on Gauntlet on both, with 141 of 172 replies identical. On OSWorld-G it scores 249 on the cloud path and 253 here; the two disagree on 68 items, 32 one way and 36 the other (p&nbsp;=&nbsp;0.72). Mixture C as trained scores 132 on the cloud path and 130 here on Gauntlet, and 299 and 297 on OSWorld-G. Predicted points differ slightly between the two stacks (for the stock model the median distance is about 6 on the 0 to 1,000 scale), which is enough to move items with small targets. Every number in this section therefore comes from the second harness, including the rows for the stock model (s&nbsp;=&nbsp;0) and for C as trained (s&nbsp;=&nbsp;1), and is compared only with other numbers from it.</p>
+<div class="wrap">
+<table>
+<caption><b>Table 11.</b> Mixture C's adapter merged at strength s, second harness. Won / lost are counted item by item against the stock model on the same harness, with the exact sign test. The last row merges the adapters of A and C at half strength each.</caption>
+<thead><tr><th>Strength s</th><th>Gauntlet, of 172</th><th>Won / lost</th><th>p</th><th>OSWorld-G, of 510</th><th>Won / lost</th><th>p</th></tr></thead>
+<tbody>
+<tr class="base"><td>0 (stock)</td><td>147</td><td></td><td></td><td>253 (49.6%)</td><td></td><td></td></tr>
+<tr><td>0.25</td><td>148</td><td>3 / 2</td><td>1.0</td><td>284 (55.7%)</td><td>43 / 12</td><td>3&times;10<sup>&minus;5</sup></td></tr>
+<tr><td>0.5</td><td>140</td><td>4 / 11</td><td>0.12</td><td>302 (59.2%)</td><td>70 / 21</td><td>2.5&times;10<sup>&minus;7</sup></td></tr>
+<tr><td>0.75</td><td>135</td><td>4 / 16</td><td>0.012</td><td>297 (58.2%)</td><td>73 / 29</td><td>2&times;10<sup>&minus;5</sup></td></tr>
+<tr><td>1 (C as trained)</td><td>130</td><td>3 / 20</td><td>5&times;10<sup>&minus;4</sup></td><td>297 (58.2%)</td><td>77 / 33</td><td>3&times;10<sup>&minus;5</sup></td></tr>
+<tr class="sep"><td>A and C, 0.5 each</td><td>133</td><td>2 / 16</td><td>0.001</td><td>295 (57.8%)</td><td>78 / 36</td><td>1&times;10<sup>&minus;4</sup></td></tr>
+</tbody>
+</table>
+</div>
+<div class="fig">
+  <div class="row pair"><span class="lab">Stock (s = 0)</span><div class="track"><div class="fill b" style="width:85.5%"></div></div><span>85.5%</span><div class="track"><div class="fill o" style="width:49.6%"></div></div><span>49.6%</span></div>
+  <div class="row pair"><span class="lab">s = 0.25</span><div class="track"><div class="fill" style="width:86.0%"></div></div><span>86.0%</span><div class="track"><div class="fill o" style="width:55.7%"></div></div><span>55.7%</span></div>
+  <div class="row pair"><span class="lab">s = 0.5</span><div class="track"><div class="fill" style="width:81.4%"></div></div><span>81.4%</span><div class="track"><div class="fill o" style="width:59.2%"></div></div><span>59.2%</span></div>
+  <div class="row pair"><span class="lab">s = 0.75</span><div class="track"><div class="fill" style="width:78.5%"></div></div><span>78.5%</span><div class="track"><div class="fill o" style="width:58.2%"></div></div><span>58.2%</span></div>
+  <div class="row pair"><span class="lab">C as trained (s = 1)</span><div class="track"><div class="fill" style="width:75.6%"></div></div><span>75.6%</span><div class="track"><div class="fill o" style="width:58.2%"></div></div><span>58.2%</span></div>
+  <p class="key"><span class="sw" style="background:var(--bar);margin-left:0"></span>Gauntlet, share of 172 questions right<span class="sw" style="background:var(--bar2)"></span>OSWorld-G, share of 510 items right</p>
+  <p class="cap"><b>Figure 3.</b> Mixture C's adapter at four strengths, second harness. Both axes run from 0 to 100%. The grounding gain is complete at half strength; the reasoning loss keeps growing up to full strength.</p>
+</div>
+<p><b>The two effects arrive at different strengths.</b> The grounding gain is about two thirds present at a quarter strength (31 of the 44 items gained at full strength) and complete at half strength: 302 against 297, with the two models disagreeing on 57 items, 31 one way and 26 the other (p&nbsp;=&nbsp;0.60). The reasoning loss is absent at a quarter strength and then grows: 7 questions at half strength, 12 at three quarters and 17 at full strength. Against C as trained, half strength wins 11 Gauntlet questions and loses one (p&nbsp;=&nbsp;0.006), and a quarter strength wins 20 and loses two (p&nbsp;=&nbsp;1&times;10<sup>&minus;4</sup>). Half strength is thus at least as good as full strength on both tests. Going down to a quarter strength returns Gauntlet to the stock level and gives up 18 grounding items (20 won and 38 lost against half strength, p&nbsp;=&nbsp;0.025).</p>
+<p>The same holds item by item. Of the 77 OSWorld-G items that full strength gains over the stock model, 35 are already gained at a quarter strength, 56 at half and 64 at three quarters. Of the 20 Gauntlet questions that full strength loses, 18 are still right at a quarter strength, 9 at half and 4 at three quarters. By control type, half strength matches full strength within a few items: icons 116 and 113 of 230, labels 176 and 178 of 240, buttons 124 and 122 of 188, dropdown menus 50 and 50 of 70.</p>
+<p><b>The answering style changes first, and accuracy then falls with strength.</b> Section 5.5 tied the Gauntlet loss to bare answers. The strength series separates two things that C as trained shows together. The number of bare replies rises at once and then hardly moves: 90 for the stock model, then 105, 112, 115 and 117. The change runs one way. No question that the stock model answers bare is worked through by any scaled model, and the 105 questions answered bare at a quarter strength are answered bare at every higher strength. What falls with strength is how often those same 105 bare answers are right: 83 at a quarter strength, then 79, 77 and 73 (a quarter against full strength on these questions: 11 right only at a quarter, one right only at full, p&nbsp;=&nbsp;0.006). The date question quoted in Section 5.5 is one of them. At a quarter strength the reply is the bare value 197, which is correct; from half strength up it is the bare value 200.</p>
+<div class="wrap">
+<table>
+<caption><b>Table 12.</b> Gauntlet by template at each strength, second harness: correct answers and, in brackets, bare replies. Template names as in Table 8. The last row pools the sixteen templates in which no count moves by more than one answer.</caption>
+<thead><tr><th>Template</th><th>Items</th><th>0 (stock)</th><th>0.25</th><th>0.5</th><th>0.75</th><th>1 (C)</th></tr></thead>
+<tbody>
+<tr><td>Date of the n-th recurring event</td><td>17</td><td>13 (5)</td><td>14 (7)</td><td>9 (12)</td><td>6 (15)</td><td>3 (17)</td></tr>
+<tr><td>Days between two dates</td><td>8</td><td>7 (2)</td><td>7 (8)</td><td>6 (8)</td><td>5 (8)</td><td>5 (8)</td></tr>
+<tr><td>Mean of a list</td><td>8</td><td>8 (2)</td><td>8 (8)</td><td>8 (8)</td><td>7 (8)</td><td>5 (8)</td></tr>
+<tr><td>Rectangle perimeter or area</td><td>5</td><td>5 (1)</td><td>5 (2)</td><td>5 (4)</td><td>5 (4)</td><td>5 (4)</td></tr>
+<tr class="sep"><td>Weekday some days later</td><td>7</td><td>4 (7)</td><td>4 (7)</td><td>1 (7)</td><td>1 (7)</td><td>1 (7)</td></tr>
+<tr><td>Order total from a price list</td><td>13</td><td>1 (13)</td><td>1 (13)</td><td>2 (13)</td><td>2 (13)</td><td>1 (13)</td></tr>
+<tr class="sep"><td>Sixteen other templates</td><td>114</td><td>109 (60)</td><td>109 (60)</td><td>109 (60)</td><td>109 (60)</td><td>110 (60)</td></tr>
+</tbody>
+</table>
+</div>
+<p>Table 12 shows where this happens. At a quarter strength the model has already stopped writing its working on the days-between and mean templates: all 16 replies are bare, against 4 for the stock model. It still gets 15 of them right, as the stock model does with its working shown. At full strength it gets 10. A lightly adapted model thus does in its head what the stock model does on the page, and it is the stronger adapter that makes those silent answers wrong. The weekday template, bare for every model, falls from 4 to 1 of 7 between a quarter and half strength in the same way. The second component is the one Section 5.5 describes, more questions moving to bare answers: on the recurring-event template 7, 12, 15 and 17 of the 17 replies are bare, and 14, 9, 6 and 3 are right.</p>
+<p>This qualifies Section 5.5. The mixed-template account says which templates turn bare, and 15 of the 27 questions that turn have turned at a quarter of the update, where 13 of the 15 are still right (the stock model, with its working, has 14). It does not say why a bare answer that is right at low strength is wrong at high strength. That part of the loss scales with the size of the weight change and is not a matter of style; we have not traced it to particular rows.</p>
+<p><b>Averaging two adapters.</b> Merging the adapters of A and C at half strength each, in the manner of [4], scores 133 and 295. It is no better than C alone at half strength on either test (Gauntlet: 2 won and 9 lost, p&nbsp;=&nbsp;0.065; OSWorld-G: 36 won and 43 lost). It was not scored on program requests, where A is strong.</p>
+<p><b>Guard tests at half strength.</b> The half-strength model was also answered on the coding sets and the program requests, on the second harness, and graded by the same jobs as every other model. So was the stock model on the coding sets, where the two paths agree: HumanEval 159 on both, and MBPP 414 on both, with ten problems passing on one path only in each direction. At half strength the model passes 160 of 164 HumanEval problems (two won, one lost) and 401 of 500 MBPP problems (9 won, 22 lost, p&nbsp;=&nbsp;0.029). Halving the adapter has not brought MBPP back. The three mixtures and the half-strength model are all below the stock model on MBPP (403, 411, 407 and 401 against 414). None of the four comparisons is significant by the standard of Section 4.3, and the four are not independent, since the mixtures share most of their rows; but we no longer describe MBPP as within noise. The cost appears to be about ten problems, and it does not shrink when the adapter is halved.</p>
+<p>The half-strength model writes a running program for 218 of the 333 requests. The references for that test are the cloud runs of Table 4: against the stock model's replies it wins 40 requests and loses 12 (p&nbsp;=&nbsp;1&times;10<sup>&minus;4</sup>), and against C as trained it wins 21 and loses 34 (p&nbsp;=&nbsp;0.10). Half strength thus keeps about two thirds of C's gain on program requests (28 of 41), and 204 of its replies open the way the stock model's do, against 188 for C and 209 for the stock model. In sum, halving the adapter buys back ten reasoning questions at an unchanged grounding score and gives up 13 program requests, a difference the test cannot separate from zero; HumanEval is level at both strengths and MBPP is about ten problems down at both.</p>
+<p><b>A scaled adapter needs no special loader.</b> The update is linear in the adapter's B matrices, so multiplying every B by s gives an adapter whose ordinary merge is the model at strength s. For s&nbsp;=&nbsp;0.5 the multiplication is exact in binary floating point, and we checked the result end to end: the model merged from the halved adapter is identical, in all 1,013 tensors, to the model merged from the original adapter at half strength. The adapter we put forward is C with every B halved, so that the scorer of Appendix D needs no strength option; C as trained is released beside it.</p>
+
+<h2 id="s6">6 Discussion</h2>
+<p><b>What we claim.</b> Mixture C is better than the stock model at screen grounding on OSWorld-G by 9.8 points, with a paired result that survives any correction, reproduced by a second mixture, and visible at both image-detail settings we tried. It is level on HumanEval. It writes a running program for more casual requests than the stock model does (231 against 190 of 333). Merged at half strength, the same adapter keeps the grounding result and loses less on reasoning, at the price of part of the program-request gain (Section 5.8). That is the adapter we put forward.</p>
+<p><b>What we do not claim.</b> That coding is fully held: MBPP is lower in all three mixtures and at half strength, by 3 to 13 problems, which we now read as a small real cost (Section 5.8), and the tests-decide result for A says the tuned model is less willing to let given tests override the task text. That reasoning is held: C as trained is clearly worse on Gauntlet, and at half strength it is still seven questions under the stock model, a difference this test cannot separate from zero (p&nbsp;=&nbsp;0.12) and that we do not count as held. That C is our best model for program requests: A is far better, and we think we know why.</p>
+<p><b>Self-answers hold whatever the base model does, and settle what it does only sometimes.</b> This is the finding we would pass on. Self-answers were the step that stopped the coding loss, and we extended them without thinking through what they do: a row built from the base model's own reply teaches the base model's reply. The execution filter does not change that. It selects which replies are kept, not how they are written. For abilities to preserve, that is the point. It goes wrong in two ways. For a behaviour to change, such as answering a casual request with a program, self-answers teach the old behaviour, and the answer has to come from somewhere else, such as a prompted teacher with the prompt removed. And where the base model's behaviour is split, as on reasoning templates it sometimes works through and sometimes answers bare, self-answers carry the split into the training file, and fine-tuning resolves it without regard to which side is more accurate.</p>
+<p><b>Check the style of kept rows, not only their correctness.</b> Both failures were visible in the training files before any run: 210 of 479 program-request rows opened with the stock model's hedge, and five reasoning templates held bare and worked replies side by side. A filter that asks only whether the answer is right does not see either.</p>
+<p><b>Full strength is one choice among many.</b> Nothing in LoRA training makes the whole update the right amount to apply. Here the ability we added was complete at half of the update, and the damage was not. Scoring an adapter at two or three strengths costs a few merges and no training, and we would now do it before concluding that a mixture fails a guard test, or that it passes one.</p>
+<p><b>The next run.</b> One training run, costing about 35 dollars with scoring, would test both explanations: C's mixture without the 479 plain program-request self-answers and without the 173 bare self-answers on computed templates (132 on the five mixed templates, 41 on the weekday and order-total templates). If Sections 5.4.2 and 5.5 are right, that mixture keeps C's grounding, recovers most of A's program-request result and returns Gauntlet to the stock level. The file is built. The strength series of Section 5.8 was the cheaper experiment. It lowers the Gauntlet loss without that run, but it gives back part of the program-request gain as well, and it reduces the damage without removing its cause. The run above remains the test of both explanations.</p>
+
+<h2 id="s7">7 Limitations</h2>
+<ul>
+  <li><b>One seed per mixture.</b> B and C, which differ in 2% of their rows, disagree on 64 of 510 OSWorld-G items. Differences between mixtures of fewer than about fifteen items, and every per-type figure on fewer than thirty items, should be read as noise.</li>
+  <li><b>Tests not run.</b> B and C have not been scored on GSM8K or tests-decide. C has not been scored at 280 image tokens. No mixture has been through the multi-agent battery. Of the scaled models of Section 5.8, only the half-strength model was scored on HumanEval, MBPP and program requests; the others were scored on Gauntlet and OSWorld-G alone, and no strength between a quarter and a half was scored.</li>
+  <li><b>The strength series was run once, on a second harness.</b> Its numbers are comparable with each other and not, reply for reply, with the cloud numbers of Sections 5.1 to 5.6: for one and the same model the two paths disagree on 61 of 510 OSWorld-G items. The half-strength model, the one we put forward, has not been scored on the cloud path or by the one-command scorer of Appendix D. Its coding results are compared with the stock model on the same harness; its program-request count is compared with replies from the cloud path.</li>
+  <li><b>Scores depend on the machine and the software stack, by more than we first reported.</b> The same model, prompt and decoding settings give different click points on the cloud path, on the second harness and under the one-command scorer on our own machine (Appendix D). On all 510 OSWorld-G items the stock model scores 249, 253 and 269 on the three, and the half-strength model 302 on the second harness and 315 under the scorer. The scorer's lead over the cloud path on the stock model is itself significant (26 items won and 6 lost, p&nbsp;=&nbsp;5&times;10<sup>&minus;4</sup>), and we have not found its cause: the prompt, the decoding settings and the scoring rule are the same, and a repeat on the same machine reproduced 100 of 100 replies. The gain from the adapter is of one size on every path: at half strength 49 items on the second harness and 46 under the scorer, and as trained 50 on the cloud path and 44 on the second harness. A rerun elsewhere should expect the levels to move by up to twenty items and should compare the adapter with a stock model scored in the same place.</li>
+  <li><b>A scoring error of ours, corrected in version 3.2.</b> Until this version our rule gave no credit on the 40 polygon items of OSWorld-G to any model (see the changelog). All OSWorld-G numbers here were recomputed from the saved replies; no model was run again for it.</li>
+  <li><b>OSWorld-G is 510 of the benchmark's 564 samples</b> in the file we use, so our percentages are not comparable to published ones.</li>
+  <li><b>The program-request metric counts running, not correctness</b>, and counts a web page as a failure. For a request that names no medium a web page is a defensible answer; the metric encodes our preference, which is a terminal program.</li>
+  <li><b>The explanation in Section 5.4.2 is an inference</b> from how replies open. B differs from A in screenshot rows as well, and no run isolates the 479 rows.</li>
+  <li><b>The account of the Gauntlet failure in Section 5.5 is an association</b> across 22 templates and three mixtures. No run removes the bare self-answers and nothing else. Section 5.8 shows it is incomplete: part of the loss grows with the strength of the adapter while the answering style stays the same, and we have no account of that part.</li>
+  <li><b>Mixture A's training file contains the ten overlapping rows.</b> Its results on the five-app test are void. Its results on the other tests are reported with that caveat; two of the ten rows resemble MBPP test problems.</li>
+  <li><b>Gauntlet, both program-request tests, tests-decide and the battery are our own tests.</b> Only OSWorld-G, HumanEval, MBPP and GSM8K are public.</li>
+  <li><b>Model-written data.</b> 2,186 coding rows were written by Claude Haiku agents, and the descriptions in the Jedi rows were written by a model. Both are disclosed in Appendix B.</li>
+</ul>
+
+<h2 id="s8">8 Conclusion</h2>
+<p>One LoRA adapter makes Gemma 4 26B measurably better at finding controls on a desktop screenshot without lowering HumanEval, and a setting that needs no training is worth twice as much again. The same work shows how a post-trained model gives back what it gained. Rows of the model's own answers, added to preserve it, preserved a habit we wanted gone and tipped it into answering without working where working was what made it right. Both effects were found by reading replies and training rows, not totals, and one run would test both. In the meantime, applying half of the trained update, a choice made after training at no cost, keeps the grounding gain and recovers more than half of the reasoning loss, though not the small loss on MBPP.</p>
+
+<h2 id="refs">References</h2>
+<ol class="refs">
+  <li>Hu et al. LoRA: Low-Rank Adaptation of Large Language Models. 2021. <a href="https://arxiv.org/abs/2106.09685">arXiv:2106.09685</a></li>
+  <li>Biderman et al. LoRA Learns Less and Forgets Less. Transactions on Machine Learning Research, 2024. <a href="https://arxiv.org/abs/2405.09673">arXiv:2405.09673</a></li>
+  <li>Wortsman et al. Robust fine-tuning of zero-shot models. 2021. <a href="https://arxiv.org/abs/2109.01903">arXiv:2109.01903</a></li>
+  <li>Wortsman et al. Model soups: averaging weights of multiple fine-tuned models improves accuracy without increasing inference time. ICML 2022. <a href="https://arxiv.org/abs/2203.05482">arXiv:2203.05482</a></li>
+  <li>Ilharco et al. Editing Models with Task Arithmetic. ICLR 2023. <a href="https://arxiv.org/abs/2212.04089">arXiv:2212.04089</a></li>
+  <li>Wei et al. SelfCodeAlign: Self-Alignment for Code Generation. NeurIPS 2024. <a href="https://arxiv.org/abs/2410.24198">arXiv:2410.24198</a></li>
+  <li>Chen et al. Evaluating Large Language Models Trained on Code. 2021. <a href="https://arxiv.org/abs/2107.03374">arXiv:2107.03374</a></li>
+  <li>Austin et al. Program Synthesis with Large Language Models. 2021. <a href="https://arxiv.org/abs/2108.07732">arXiv:2108.07732</a></li>
+  <li>Cobbe et al. Training Verifiers to Solve Math Word Problems. 2021. <a href="https://arxiv.org/abs/2110.14168">arXiv:2110.14168</a></li>
+  <li>Cheng et al. SeeClick: Harnessing GUI Grounding for Advanced Visual GUI Agents. 2024. <a href="https://arxiv.org/abs/2401.10935">arXiv:2401.10935</a></li>
+  <li>Xie et al. Scaling Computer-Use Grounding via User Interface Decomposition and Synthesis. NeurIPS 2025, Datasets and Benchmarks. <a href="https://arxiv.org/abs/2505.13227">arXiv:2505.13227</a></li>
+  <li>Yang et al. Rethinking Benchmark and Contamination for Language Models with Rephrased Samples. 2023. <a href="https://arxiv.org/abs/2311.04850">arXiv:2311.04850</a></li>
+  <li>Google. Gemma 4 26B-A4B, instruction-tuned. Model card, Hugging Face, <span class="mono">google/gemma-4-26B-A4B-it</span>.</li>
+  <li>White Circle. Halo post-training framework, version 1.3.0.</li>
+  <li>Jedi dataset, layout part. Hugging Face, <span class="mono">xlangai/Jedi</span>. Apache-2.0. Released with [11].</li>
+  <li>Bootstrap Icons. MIT licence.</li>
+</ol>
+
+<h2 id="appa">Appendix A. Runs and cost</h2>
+<div class="wrap">
+<table>
+<caption><b>Table 13.</b> Training runs. Identifiers are those of our job logs and adapter store, which are released with the entry.</caption>
+<thead><tr><th>Run</th><th class="l">Hardware</th><th>Rows</th><th>Epochs, rate</th><th>Steps</th><th class="l">Adapter and jobs</th></tr></thead>
+<tbody>
+<tr><td>Text passes 1 to 8B</td><td class="l">8 &times; H100</td><td>3,874 to 17,272</td><td>1 to 3; 5&times;10<sup>&minus;5</sup> or 10<sup>&minus;4</sup></td><td>&ndash;</td><td class="l">Pass 1: 465 steps in 917 s. Pass 7: 206 steps in 623 s</td></tr>
+<tr><td>Mixture A</td><td class="l">4 &times; H200</td><td>28,062</td><td>1; 10<sup>&minus;4</sup></td><td>1,737</td><td class="l"><span class="mono">mix1/checkpoint-1737</span></td></tr>
+<tr><td>Mixture B</td><td class="l">4 &times; H200</td><td>29,534</td><td>1; 10<sup>&minus;4</sup></td><td>1,828</td><td class="l"><span class="mono">mix3/checkpoint-1828</span>; training <span class="mono">6b138ecd5f905d980058b5c8</span>; scoring <span class="mono">6b13b1aadccc34da94516b34</span>, <span class="mono">6b13b1abdccc34da94516b38</span></td></tr>
+<tr><td>Mixture C</td><td class="l">4 &times; H200</td><td>30,256</td><td>1; 10<sup>&minus;4</sup></td><td>1,873</td><td class="l"><span class="mono">mix4/checkpoint-1873</span>; 4,527 s, final training loss 0.217; training <span class="mono">6b140f84dccc34da94531c68</span>; scoring <span class="mono">6b1422f7dccc34da94538625</span>, <span class="mono">6b1422f85f905d98005b4d49</span></td></tr>
+</tbody>
+</table>
+</div>
+<p>A mixture run costs about 27 dollars to train and 8 dollars to score on rented GPUs. All training and scoring in this paper used roughly 380 dollars of cloud credit. The strength series of Section 5.8 used none beyond CPU jobs for grading. Every number in Sections 4.4 and 5 is recomputed from the saved replies by three scripts in the release: <span class="mono">tools/paper_stats.py</span>, <span class="mono">tools/name_overlap.py</span> and, for Section 5.8, <span class="mono">tools/strength_stats.py</span>.</p>
+
+<h2 id="appb">Appendix B. Data sources and disclosure</h2>
+<div class="wrap">
+<table>
+<caption><b>Table 14.</b> Where every kind of row comes from.</caption>
+<thead><tr><th>Data</th><th class="l">Use</th><th class="l">Origin and licence</th></tr></thead>
+<tbody>
+<tr><td>HumanEval, MBPP test split, GSM8K test split, OSWorld-G</td><td class="l">Testing only</td><td class="l">Public benchmarks [7, 8, 9, 11]</td></tr>
+<tr><td>MBPP, other splits</td><td class="l">437 coding rows; answers are self-answers</td><td class="l">Public [8]; overlaps with the test split are reported in Section 4.4</td></tr>
+<tr><td>Jedi, layout part</td><td class="l">10,000 screenshot rows on 1,752 screenshots</td><td class="l">Apache-2.0 [15]; descriptions written by a model; near-test screenshots removed</td></tr>
+<tr><td>Generated windows</td><td class="l">8,000 screenshot rows in B and C; 16,997 in A</td><td class="l">Our generators; icons from Bootstrap Icons, MIT [16]</td></tr>
+<tr><td>Harness program requests</td><td class="l">4,396 coding rows</td><td class="l">Our own multi-agent coding harness</td></tr>
+<tr><td>Agent-written tasks</td><td class="l">2,186 coding rows</td><td class="l">Written by Claude Haiku agents; executed and read by us</td></tr>
+<tr><td>Self-answers and prompted answers</td><td class="l">2,534 reasoning, 1,825 coding, 479 and 603 program-request, 119 tests-decide rows</td><td class="l">Replies of the stock model, kept by an executable check</td></tr>
+<tr><td>Screen-control and pull-request rows</td><td class="l">114 coding rows</td><td class="l">Our own tools and repositories</td></tr>
+</tbody>
+</table>
+</div>
+
+<h2 id="appc">Appendix C. Platforms used</h2>
+<div class="wrap">
+<table>
+<caption><b>Table 15.</b> What ran where, how much, and why.</caption>
+<thead><tr><th>Platform</th><th class="l">What ran there</th><th class="l">How much</th><th class="l">Why</th></tr></thead>
+<tbody>
+<tr><td>Modal</td><td class="l">Training of text passes 1 to 8B and of screens-only models 1 and 2 on 8 &times; H100 in Halo's image; adapter merges; answering the test sets on one H100 and grading on CPU; most of the stock model's self-answers</td><td class="l">About 230 dollars of credit, the whole grant</td><td class="l">Halo publishes a Modal guide, and eight GPUs start in minutes</td></tr>
+<tr><td>Hugging Face Jobs</td><td class="l">Training of screens-only model 3 and of Mixtures A, B and C on 4 &times; H200; answering the test sets on one A100; CPU jobs that run model-written code (coding tests and the program-request check); the prompted answers of Section 3.5 and the tests-decide self-answers</td><td class="l">About 150 dollars of credit</td><td class="l">Took over when the Modal credit ran out; the same Halo image runs there unchanged</td></tr>
+<tr><td>Hugging Face Hub</td><td class="l">Stores for adapters, training files, screenshots and saved replies</td><td class="l">Private until submission</td><td class="l">The jobs read from and write to them</td></tr>
+<tr><td>Our own machines</td><td class="l">Building and checking training rows (code runs in containers without network), the multi-agent run of Section 5.7, the merge check of Appendix D, all statistics, and the strength series of Section 5.8: merges on CPU and answering through vLLM on one desktop machine with 121&nbsp;GB of unified memory</td><td class="l">No rented compute</td><td class="l">None of it trains the model. The strength series ran there after the cloud credit was spent</td></tr>
+<tr><td>Claude (Anthropic), through Claude Code</td><td class="l">Haiku agents wrote 2,186 coding rows and read candidate rows. A coding agent wrote most of the pipeline and the analysis scripts and drafted this paper, under our direction</td><td class="l">&ndash;</td><td class="l">Disclosed as model-written data (Appendix B) and as agent use</td></tr>
+</tbody>
+</table>
+</div>
+<p>No other partner platform was used.</p>
+
+<h2 id="appd">Appendix D. How to reproduce</h2>
+<p>Every step runs in Halo's public image, <span class="mono">public.ecr.aws/whitecircle/halo:hopper-1.3.0</span>, with files of the release.</p>
+<ol>
+  <li><b>Train</b> (Mixture C; 75 minutes on 4 &times; H200). Set 1,120 tokens per image in the model's processor file, point the recipe <span class="mono">configs/gemma4-26b-lora-ep8.yaml</span> at <span class="mono">data/mix4.jsonl</span> with one epoch and a learning rate of 10<sup>&minus;4</sup>, and launch: <span class="mono">halo launch sft run.yaml -n 4 --expert_parallel_size=4 --per_device_train_batch_size=2 --gradient_accumulation_steps=2 --packing=false</span>. The job script <span class="mono">hf_job.sh</span> does exactly this.</li>
+  <li><b>Merge.</b> <span class="mono">python scripts/after_training/merge_peft_adapters.py --adapter_dir ADAPTER --output_dir MERGED</span> (Halo's script). The release also holds <span class="mono">tools/merge_adapter.py</span>, which folds an adapter into the stock files in two minutes on a CPU, without loading the model. Checked against Halo's script on an earlier adapter, it writes the same bytes for 982 of the model's 1,013 tensors; in the other 31, 233 of 25.8 billion values differ, 219 of them by one unit in the last place. With <span class="mono">--adapter ADAPTER@0.5</span> the tool merges at half strength. <span class="mono">python -I tools/scale_adapter.py ADAPTER OUT --weight 0.5</span> writes the halved adapter of Section 5.8, whose ordinary merge is the same model in all 1,013 tensors, and <span class="mono">tools/test_merge_adapter.py</span> checks every weighting option of the merge tool against a direct computation on a small made-up model.</li>
+  <li><b>Answer the tests</b> (one GPU). <span class="mono">hf_eval.sh</span> loads the merged model and writes one file of replies per test: greedy decoding, the caps of Section 4.2, 1,120 tokens per image for OSWorld-G.</li>
+  <li><b>Grade.</b> <span class="mono">hf_grade.py</span> runs the HumanEval and MBPP unit tests and <span class="mono">hf_smoke.py</span> runs each requested program twice, both on CPU and away from our own machines. Gauntlet, GSM8K and OSWorld-G are scored from the reply files.</li>
+  <li><b>Tables.</b> <span class="mono">python -I tools/paper_stats.py</span>, <span class="mono">python -I tools/name_overlap.py</span> and <span class="mono">python -I tools/strength_stats.py</span> recompute every number in this paper from the reply files.</li>
+  <li><b>Second harness</b> (Section 5.8; one machine with about 120&nbsp;GB of GPU memory). <span class="mono">tools/spark_serve.sh</span> merges one model and serves it with vLLM, <span class="mono">tools/spark_eval.py</span> answers the tests against the server, and <span class="mono">python -I tools/strength_stats.py</span> prints Tables 11 and 12 and the other numbers of that section from the reply files.</li>
+</ol>
+<p><b>One command.</b> <span class="mono">python competition/eval_model.py --model google/gemma-4-26B-A4B-it --adapter REPO/PATH --sets osworld</span> merges the adapter with Halo's script, answers OSWorld-G at 1,120 tokens per image and prints the score. Without <span class="mono">--adapter</span> it scores the stock model, and <span class="mono">--sets</span> adds the guard tests. It is the command the entry's manifest names, and it prints the token count of its first screenshot prompt so that the image-detail setting can be seen to have taken effect (1,174 tokens). As a check of the script we ran it on the stock model, on our own machine, for the first 100 items of OSWorld-G and of Gauntlet. It scores 39 and 88, against 36 and 88 for the same items on the cloud path. On Gauntlet, 78 of the 100 replies are identical to the cloud's. On OSWorld-G only 14 are, and the predicted points lie a median of 2 apart on the 0 to 1,000 scale: on different hardware the same model with the same settings names slightly different points. The adapter path of the command has been checked short of the merge itself. <span class="mono">python -I tools/test_eval_model_adapter.py</span> runs it against a stand-in for Halo's merge script and makes 43 checks: which folder is fetched and copied, what the merge script is given, where Halo's checkout is looked for, and that the merged copy, about 50&nbsp;GB, is removed when the run ends. <span class="mono">tools/halo_image_check.sh</span> repeats them inside Halo's image on a CPU machine, with nothing installed and no access token. Every library the command imports is present there, OSWorld-G (510 items) and the base model's files download, Halo's merge script takes the two options the command passes, and the half-strength adapter arrives through the command's own download path with the checksum of the file checked in Section&nbsp;5.8. Halo's input checks accept that folder, and the halved file has the same 350 tensors, names, shapes and layout as the trained one. What has not yet run is the merge by Halo's script followed by scoring on a GPU, and the sets that execute model-written code.</p>
+<p><b>The scorer on all 510 items.</b> We then ran the command's scoring on the whole of OSWorld-G, on our own machine, three times for the stock model and three times for the half-strength model. The half-strength folder was merged beforehand by our own tool, <span class="mono">tools/merge_adapter.py</span>, because Halo's merge script could not be run on that machine. The stock model scores 269 of 510 (52.7%) and the half-strength model 315 (61.8%); item by item the adapter wins 69 and loses 23 (p&nbsp;=&nbsp;2&times;10<sup>&minus;6</sup>). Each run took about 36 minutes. The first 100 items of the stock run repeat the earlier 100-item run exactly, reply for reply. These levels are higher than on the other two paths: against the second harness the scorer wins 38 items and loses 22 on the stock model (p&nbsp;=&nbsp;0.052) and wins 30 and loses 17 on the half-strength model (p&nbsp;=&nbsp;0.079); against the cloud path it wins 26 and loses 6 on the stock model (p&nbsp;=&nbsp;5&times;10<sup>&minus;4</sup>), although 82 of the 510 replies are identical and the predicted points lie a median of 2 apart. Section 7 states what follows from this. Each side was run three times, hours apart and with seeds 0, 1 and 2: the three runs of a side give the same reply on all 510 items, so the three scores are equal (269, 269, 269 and 315, 315, 315) and the spread between runs on this machine is zero. The first run of each side was scored before the correction of version 3.2 and its verdicts were recomputed from the saved replies; the second and third were scored by the corrected command itself and printed 52.7 and 61.8.</p>
+<p>Decoding is greedy, so scoring has no seed. Each mixture was trained once with seed 42, the framework's default; the recipe and the launch command set none.</p>
+
+<footer>
+<p><b>Changelog.</b></p>
+<p><b>Version 3.3, 6 December 2026.</b> Appendix D only. The one-command scorer was run twice more on each side on our own machine, with the corrected rule; all three runs of a side agree on every reply (269 of 510 for the stock model, 315 for the half-strength model).</p>
+<p><b>Version 3.2, 6 December 2026.</b> A correction to every OSWorld-G number. The released file gives each of the benchmark's 40 polygon targets as four numbers, the two corners of the polygon's bounding rectangle. Our scoring rule read those four numbers as a polygon of two points, which no click can fall inside, so every model was marked wrong on all 40 items. We found this while breaking the scorer's results down by target kind. The rule now tests a click against the outline in the benchmark's own file, <span class="mono">benchmark/OSWorld-G.json</span> of github.com/xlang-ai/OSWorld-G (Apache-2.0; the 40 outlines are copied into the scorer), and all OSWorld-G numbers in this paper were recomputed from the saved replies. No model was run again for the correction. Every model gains between 19 and 35 items: for example the stock model goes from 220 to 249 on the cloud path and Mixture C from 269 to 299, so the gain from training is 50 items where we had reported 49. No comparison changes direction. The p-value of the headline comparison is now 1&times;10<sup>&minus;6</sup>, where we had written &ldquo;below 10<sup>&minus;6</sup>&rdquo;. The count of misses that land close to the target fell, because the earlier count included clicks that were in fact on a polygon target (Section 5.2). Also new: the one-command scorer run on all 510 items for the stock and the half-strength model (Appendix D), a limitation on how far scores move between machines that replaces the earlier &ldquo;within five items&rdquo;, the full wording of the grounding prompt (Section 4.1), and the training seed.</p>
+<p><b>Version 3.1, 6 December 2026.</b> Appendix D only. The one-command scorer now looks for Halo's merge script in the checkout it is run from, removes the merged copy when it ends and uses the base model's processor when the merged folder holds none. Its adapter path is covered by a test and by a check inside Halo's image; what remains unrun is stated there. No result changed.</p>
+<p><b>Version 3, 6 December 2026.</b> Added Section 5.8: Mixture C's adapter merged at a quarter, half and three quarters of its strength and scored on a second harness (Tables 11 and 12, Figure 3), the half-strength model's coding and program-request results, and an average of the adapters of A and C. The remedy that version 2 listed as untested is now measured, and the adapter put forward is C at half strength. Section 5.5's account is qualified: the answering style changes at low strength with no loss of accuracy, and accuracy then falls with strength. Added the one-command scorer and its first check, the scaling and second-harness tools (Appendix D), and three limitations. Appendix tables renumbered 13 to 15.</p>
+<p><b>Version 2, 6 December 2026.</b> Rewritten as a full paper. The headline of version 1, a program-request gain on the five-app test, is withdrawn (Section 5.4.3). Added the clean mixtures B and C, the wider program-request test, paired statistics for every comparison, the analysis of bare answers by question template and the self-answer findings. Stock model's program-request counts corrected to 218 of 292 and 190 of 333: version 1 used 201 from an earlier checker run, and an interim note compared counts made by two different rules. OSWorld-G miss distances are now measured to the target's box, not its centre. Added the MBPP cross-split overlap check. Found that the retired test's 292 rows hold 63 distinct requests. Added Appendix C (platforms used) and Appendix D (how to reproduce).</p>
+<p><b>Version 1, 4 December 2026.</b> Working paper: eight text passes, three screens-only models, the first mixture.</p>
+</footer>
+
+</body>
+</html>
