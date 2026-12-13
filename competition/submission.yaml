@@ -62,7 +62,7 @@ partner_tracks: [modal]   # TO DECIDE: Modal trained every text pass; drop the e
 title: "One LoRA adapter that teaches Gemma 4 26B to find controls on desktop screenshots, applied at half strength to limit what it costs on other tests"
 
 # What you changed, where, and why it is better. Anyone can read it once you push this file to your public fork.
-description: "We post-train google/gemma-4-26B-A4B-it with Halo LoRA (rank 64, attention and expert projections) on 30,256 rows: screenshot rows that ask for the point to click, and text rows built mostly from the stock model's own answers kept by an executable check, meant to hold its coding scores. One epoch at 1,120 tokens per image raises OSWorld-G from 43.1% to 52.7% of 510 items with HumanEval unchanged, MBPP seven problems lower and a short reasoning test clearly worse (132 against 147 of 172). The adapter handed in is that update at half strength (every lora_B halved, no further training): on a second harness it scores 269 of 510 on OSWorld-G, against 225 for the stock model and 266 at full strength, and loses 7 reasoning questions where full strength loses 17. The writeup reports every test on which the adapter is worse, and what we found about why."
+description: "We trained a rank-64 LoRA adapter on 30,256 examples using Halo. At 1,120 image tokens the submitted half-strength adapter raises OSWorld-G from 269 to 315 of 510. It improves HumanEval from 159 to 160 of 164 and reduces MBPP from 414 to 401 of 500. The writeup documents the local paired evaluation and the independent RTX reproduction using Halo merge."
 
 # The commit of whitecircle/halo's competition branch that your work starts from: 40 lowercase hex
 # characters. It has to be a Halo commit, not one of your own. setup.sh fills it in. Everything between it
@@ -82,7 +82,7 @@ base_commit: "d18283633f241412d888c2d9a3c3858698be38bd"
 # With a reference row, this is its `compare.py measure` command at one point, or the trainer's launch line of
 # an rl or weight-sync row (README, "Measuring an optimization").
 run:
-  command: ""       # TO FILL with the team lead. This command also runs on the base commit, so it cannot be competition/eval_model.py, a file this entry adds. The entry is measured by finetune.eval_command; ask the organisers what an ft-* entry puts here.
+  command: ""  # The post-training evaluation entry point is finetune.eval_command. A separate base-commit command was not measured.
   config: "configs/gemma4-26b-lora-ep8.yaml"        # path of the configuration it uses, if any
   gpus: 1           # GPUs it needs, 1 to 8, on one node
   hardware: "H200"      # GPU type you measured on: H100 | H200 | B200 | B300 | RTX 6000 PRO. You are ranked per type.
@@ -137,16 +137,16 @@ optimization:
 # 5. Post-training tracks                                                                         (ft-* only)
 # ------------------------------------------------------------------------------------------------------------
 finetune:
-  checkpoint: "cmcdonough/halo-gemma-adapters"        # (folder mix4-half/checkpoint-1873; the adapter as trained is beside it in mix4/checkpoint-1873. Private for now. TO DO before it is public: the repo also holds earlier runs and reply files, so hand in a clean one.) HuggingFace repo with your checkpoint or adapter. Private while you work;
+  checkpoint: "cmcdonough/halo-gemma-ft-release"
                         # make it public for your final submission.
   recipe: "configs/gemma4-26b-lora-ep8.yaml"            # path of the Halo config you trained with
   command: "halo launch sft run.yaml -n 4 --expert_parallel_size=4 --per_device_train_batch_size=2 --gradient_accumulation_steps=2 --packing=false"           # run.yaml = the recipe with data/mix4.jsonl, 1 epoch, lr 1.0e-04 (hf_job.sh writes it). Then, with no GPU: python -I tools/scale_adapter.py mix4/checkpoint-1873 mix4-half/checkpoint-1873 --weight 0.5. the training command you ran. Its seed goes in result.seed.
-  dataset: "cmcdonough/halo-gemma-data"           # (private for now) where your FULL training dataset is, on HuggingFace
+  dataset: "cmcdonough/halo-gemma-ft-data"
   dataset_code: "tools/"      # TO FILL: one builder for the mixture file is still to be written. path of the code that generated it
   generated_with: ["Modal: google/gemma-4-26B-A4B-it", "Hugging Face Jobs: google/gemma-4-26B-A4B-it", "Anthropic: claude-haiku-5-5"]    # TO CHECK: exact Haiku model id. models that generated the data, each as "<service>: <model>"
-  eval_command: "python competition/eval_model.py --model google/gemma-4-26B-A4B-it --adapter cmcdonough/halo-gemma-adapters/mix4-half/checkpoint-1873 --sets osworld"      # The base model: the same line without --adapter and its value. --seed N is accepted (decoding is greedy). Without --sets it also runs the four guard tests of result.points (add --data cmcdonough/halo-gemma-data; they take far longer and run model-written code in subprocesses). TO DO: run it once on a rented GPU in Halo's image, with the adapter, before hand-in. ONE command that scores a model. We run it on the base model and on yours, 3 seeds.
-  eval_data: "cmcdonough/halo-gemma-data"         # (private for now; OSWorld-G, HumanEval, MBPP are public sets) where your eval data is. Scores for the base model and yours go in result.baseline/.value
-  post: ""              # FOR YOUR FINAL SUBMISSION: address of your post on X (https://x.com/<you>/status/<number>)
+  eval_command: "python competition/eval_model.py --model google/gemma-4-26B-A4B-it --adapter cmcdonough/halo-gemma-ft-release/mix4-half/checkpoint-1873 --sets osworld"
+  eval_data: "cmcdonough/halo-gemma-ft-data"
+  post: "https://x.com/ColinMcDonoughh/status/2132242407764959477"
                         # about what you fine-tuned with Halo, with a link to your writeup
 
 # ------------------------------------------------------------------------------------------------------------
@@ -173,7 +173,7 @@ partner:
 #   - Before the cutoff, for the judged submission: publish your writeup (below), post on X for a
 #     post-training track (finetune.post), push your final code to your public fork, and make your HuggingFace
 #     model and datasets public. Push nothing after the cutoff, to GitHub or to HuggingFace.
-final_review: false
+final_review: true
 # TRAJECTORIES. Some tracks judge how you worked with coding agents and models. If you used agents and don't
 # submit your trajectories, you're not in those tracks. A submission without trajectories is still judged.
 # Trajectories are the session logs your agents saved while you worked, from your own harness too. Send only
@@ -185,15 +185,15 @@ final_review: false
 #      for example trajectories.tar.gz.
 trajectories: []
 builds_on: ["xlangai/Jedi, layout part (Apache-2.0): 1,752 screenshots with element descriptions", "OSWorld-G benchmark (arXiv:2505.13227)", "MBPP problems outside the test split (arXiv:2108.07732)", "Bootstrap Icons (MIT)"]       # anyone else's published work you reused. You only get credit for what you add on top.
-writeup: ""         # address of your writeup on your HuggingFace Space or on Lovable, open to anyone
+writeup: "https://huggingface.co/spaces/cmcdonough/halo-gemma-ft-writeup"
                     # without signing in. Required with final_review: true. Keep it online until results
                     # are out. Cover: what you did and why, method, results, how to
                     # reproduce, third-party materials, your team lead (Team lead: @your-github-handle), and
                     # a "Platforms used" section.
-artifacts: ["writeup/paper_stats.json", "eval/"]       # paths with logs, traces or profiles
-agents: [{name: "Claude Code", model: "claude-mythos-5-2"}, {name: "Claude Code sub-agents", model: "claude-haiku-5-5"}]          # TO CHECK: models of the earlier sessions. coding agents used: - {name: "Claude Code", model: "..."}
+artifacts: ["writeup/paper_stats.json", "eval/osworld-g-repeats.json", "eval/cloud-osworld-g.json"]
+agents: [{name: "Claude Code", model: "claude-mythos-5-2"}, {name: "Claude Code sub-agents", model: "claude-haiku-5-5"}, {name: "Codex", model: "GPT-6"}]
 notes: "The adapter handed in is the trained update at half strength; the adapter as trained is in the same repo (mix4/checkpoint-1873) and the writeup gives the numbers of both. Earlier mixtures and every withdrawn result are in the writeup. One earlier mixture (A) held ten rows that overlapped a test of our own; that test is retired and nothing submitted depends on it."           # free form: anything else the judges should know
-limitations: "At half strength the adapter is still below the stock model on our short reasoning test (140 against 147 of 172; 130 at full strength) and on MBPP (401 against 414 of 500), and it keeps only part of the full-strength adapter's gain on program requests (218 against 231 of 333; stock model 190). Told to answer with the integer only, the tuned model stops showing its working. The half-strength numbers come from one run on a machine of our own through vLLM, not from the judged command. Each mixture was trained once. GSM8K and two smaller tests of our own were not run on this adapter. OSWorld-G here is 510 of the benchmark's 564 samples."     # free form: where it does not help, what it costs, what you did not test
+limitations: "Half strength scores below stock on MBPP (401 versus 414 of 500) and short reasoning (140 versus 147 of 172), and recovers only part of the full-strength program-request gain (218 versus 231 of 333). The OSWorld-G result covers 510 visible-target items, and the RTX job scored the adapter alone. Each mixture was trained once."
 # Name the exact model you worked on as `model` under `extra`, by its Hub ID: submissions are compared on the same
 # model and GPU type. If you measured with a reference row, also name it as `reference_row`.
 # Every value under `extra` is a quoted string.

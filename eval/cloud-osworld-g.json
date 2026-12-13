@@ -1,0 +1,20 @@
+{
+  "job_id": "6b1f194283f78225c4a3580f",
+  "hardware": "RTX PRO 6000",
+  "image": "public.ecr.aws/whitecircle/halo:blackwell-1.3.0",
+  "result": {
+    "model": "google/gemma-4-26B-A4B-it",
+    "adapter": "cmcdonough/halo-gemma-ft-release/mix4-half/checkpoint-1873",
+    "seed": 0,
+    "image_tokens": 1120,
+    "limit": 0,
+    "scores": {
+      "osworld_g": {
+        "correct": 315,
+        "items": 510,
+        "percent": 61.8
+      }
+    },
+    "seconds": 1085
+  }
+}

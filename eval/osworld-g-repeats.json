@@ -1,0 +1,29 @@
+{
+  "stock": {
+    "correct": [
+      269,
+      269,
+      269
+    ],
+    "items": 510,
+    "percent": 52.7
+  },
+  "half": {
+    "correct": [
+      315,
+      315,
+      315
+    ],
+    "items": 510,
+    "percent": 61.8
+  },
+  "image_tokens": 1120,
+  "seeds": [
+    0,
+    1,
+    2
+  ],
+  "gpu": "local Spark",
+  "scorer": "competition/eval_model.py",
+  "note": "The adapter model was premerged. Seed 0 matches the corrected runs reply for reply; its original summary used the earlier polygon rule."
+}
