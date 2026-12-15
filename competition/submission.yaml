@@ -82,7 +82,7 @@ base_commit: "d18283633f241412d888c2d9a3c3858698be38bd"
 # With a reference row, this is its `compare.py measure` command at one point, or the trainer's launch line of
 # an rl or weight-sync row (README, "Measuring an optimization").
 run:
-  command: ""  # The post-training evaluation entry point is finetune.eval_command. A separate base-commit command was not measured.
+  command: "python -c 'import hashlib, os, pathlib, subprocess, sys, tempfile, urllib.request; tmp = tempfile.TemporaryDirectory(prefix=\"halo-gemma-run-\"); runner = pathlib.Path(tmp.name) / \"eval_model.py\"; tuned = pathlib.Path(\"competition/eval_model.py\").is_file(); source = urllib.request.urlopen('\"'\"'https://raw.githubusercontent.com/ColinM-sys/halo/11b543573a15da9064b2a9a4912e0836cb0cf859/competition/eval_model.py'\"'\"', timeout=30).read(); assert hashlib.sha256(source).hexdigest() == '\"'\"'e444030b5e9de7fcab9c51ade96979ef084f184360eeffe84374e1e525dff012'\"'\"', \"scorer checksum mismatch\"; runner.write_bytes(source); args = [sys.executable, str(runner), \"--model\", \"google/gemma-4-26B-A4B-it\", \"--sets\", \"osworld\", \"--out\", str(pathlib.Path(tmp.name) / \"result.json\")]; args += [\"--adapter\", '\"'\"'cmcdonough/halo-gemma-ft-release/mix4-half/checkpoint-1873'\"'\"'] if tuned else []; subprocess.run(args, env=dict(os.environ, HALO_ROOT=os.getcwd()), check=True)'"
   config: "configs/gemma4-26b-lora-ep8.yaml"        # path of the configuration it uses, if any
   gpus: 1           # GPUs it needs, 1 to 8, on one node
   hardware: "H200"      # GPU type you measured on: H100 | H200 | B200 | B300 | RTX 6000 PRO. You are ranked per type.
