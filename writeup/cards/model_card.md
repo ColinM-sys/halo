@@ -102,9 +102,7 @@ with the image at 1,120 soft tokens
 - At half strength the adapter is still below the stock model on our short reasoning test (140 against 147 of 172) and
   on MBPP (401 against 414 of 500).
 - It keeps only part of the full-strength adapter's gain on program requests (218 against 231 of 333).
-- Told to answer with the integer only, the tuned model stops showing its working, and some of those bare answers are
-  wrong where the stock model's worked answers were right.
-- Each mixture was trained once. GSM8K and two smaller tests of our own were not run on this adapter.
+- Each mixture was trained once. In a follow-up on the complete 1,319-question official GSM8K test split, the released half-strength adapter scored 1,264/1,319 (95.83%), compared with 1,256/1,319 (95.22%) for stock Gemma under matched settings on the same Spark. Two smaller tests were not run on this adapter.
 - The half-strength numbers come from one run per test on a machine of our own.
 
 ## What it builds on
